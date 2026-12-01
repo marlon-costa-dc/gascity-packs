@@ -7,7 +7,6 @@ stand-in holder processes."""
 
 from __future__ import annotations
 
-import dataclasses
 import json
 import os
 import socket as unix_socket
@@ -39,6 +38,7 @@ from gc_runtime_herdr_core.herdrcore.procs import (
     ProcSource,
 )
 from gc_runtime_herdr_core.herdrcore.server import sweep_without_core
+from gc_runtime_herdr_core.rpp import frozen
 from gc_runtime_herdr_core.rpp.ops import OpError
 
 FAKE_BOOT = "00000000-0000-4000-8000-000000000001"
@@ -654,7 +654,7 @@ class MarkOpaque(ProcSource):
 
     def snapshot(self) -> Dict[int, Proc]:
         table = self.inner.snapshot()
-        return {pid: dataclasses.replace(p, opaque=True) if pid in self.hidden else p for pid, p in table.items()}
+        return {pid: frozen.replace(p, opaque=True) if pid in self.hidden else p for pid, p in table.items()}
 
     def environ(self, pid: int) -> Optional[Dict[str, str]]:
         return None if pid in self.hidden else self.inner.environ(pid)
@@ -989,3 +989,27 @@ def test_server_stop_waits_for_a_kick_in_flight(city: City, spawned: List[int]) 
     timer.join()
     assert done.code == 0, done.stderr
     assert time.monotonic() - started >= 0.4, "server-stop waited for the kick"
+
+
+def test_server_stop_drops_the_citys_provision_records(city: City) -> None:
+    from gc_runtime_herdr_core.herdrcore.provisioned import record_path
+
+    for name in ("mc-a", "mc-b"):
+        assert city.run("provision", name, stdin=start_config("exec cat").encode()).code == 0
+    paths = [Path(record_path(city.context(), name)) for name in ("mc-a", "mc-b")]
+    assert all(path.exists() for path in paths)
+    done = city.run("server-stop")
+    assert done.code == 0, done.stderr
+    assert not any(path.exists() for path in paths)
+    assert city.run("server-stop").code == 0
+
+
+def test_server_stop_with_the_core_down_drops_the_provision_records(city: City) -> None:
+    from gc_runtime_herdr_core.herdrcore.provisioned import record_path
+
+    assert city.run("provision", "mc-a", stdin=start_config("exec cat").encode()).code == 0
+    city.fake.close()  # type: ignore[union-attr]
+    city.fake = None
+    done = city.run("server-stop")
+    assert done.code == 0, done.stderr
+    assert not Path(record_path(city.context(), "mc-a")).exists()

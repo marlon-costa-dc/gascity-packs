@@ -11,10 +11,11 @@ library only, Python 3.9 or later, so it needs no binary of its own.
 The executable implements gc's runtime ops on herdr-core and is v2-ready:
 it declares `observe.v1`, `report-attachment`, `report-activity`,
 `city-scoped`, `conformance-faults`, `server-lifecycle`, `carrier.ops`,
-`idle-boundary`, `input-outcome` and `fs.host` (locality `local`; see
-[Host work](#how-sessions-run)), and passes
-`gc runtime check` and `gc runtime conformance` against fake-hc (see
-[Tests](#tests)). The pack is not in `registry.toml` yet: it is published
+`idle-boundary`, `input-outcome`, `fs.host` (locality `local`; see
+[Host work](#how-sessions-run)), and `proc.provision` with `proc.launch`
+(see [Provision and launch](#how-sessions-run)), and passes
+`gc runtime check` and `gc runtime conformance` against fake-hc in a
+scratch city (see [Tests](#tests)). The pack is not in `registry.toml` yet: it is published
 once it has run real cities on a pinned herdr-core. To use it, install the
 pinned herdr-core with `gc herdr-core install` (see
 [Install and commands](#install-and-commands)); `gc doctor` runs the
@@ -33,6 +34,17 @@ the user's own shells and editors), and drain-ack escalation can take such
 a pane for a wedged session's agent and end it. The pack cannot refuse such
 a gc: its handshake is fixed, gc passes its ops no version, and nothing
 enforces a gc floor.
+
+gc starts this pack's sessions through its un-welded start (`provision`,
+then `launch`, then gc's own dialog pass and a queued first turn) only
+when it contains gastownhall/gascity#9226 (and gastownhall/gascity#9225,
+which binds the queued turn to its launch). An older gc never calls
+`provision` or `launch` for a pack without `proc.exec`, so it keeps the
+welded `start`, which still types the first turn itself; so does a current
+gc whose handshake read failed, and one that cached the handshake before
+the pack was upgraded, until it restarts. A pack downgraded in place under
+a gc that cached `proc.launch` fails every start (`provision` and `launch`
+exit 2) until gc restarts.
 
 The runtime is named `herdr-core`, never `herdr`: `herdr` is a gc builtin,
 and declaring it is a composition error (RUNTIME-SEL-007).
@@ -61,14 +73,20 @@ runtime-herdr-core/
       herdrcore/                   runtime semantics
         ops_table.py context.py config.py core.py command.py naming.py
         records.py metastore.py procs.py attach.py activity.py reads.py
-        lifecycle.py staging.py spawnfile.py envplan.py launch.py shim.py
+        lifecycle.py unwelded.py provisioned.py staging.py spawnfile.py
+        envplan.py launch.py shim.py
         inputs.py screen.py readiness.py server.py corescan.py coreid.py
         pin.py install.py admin.py commands.py doctor.py appvis.py infra_argv.py
   tests/
     fakehc/                        hc double (in process, or as a herdr-core binary) + vendored schema
     unit/                          the unit tier
     conformance.sh                 gc runtime check + gc runtime conformance against fake-hc
+    gccontract/                    gc's un-welded launch contract through gc's exec provider (fake-hc)
+    live/                          the live tier: the pack against the pinned herdr-core (CI runners only)
     infra_argv_drift.py            CI: the infrastructure argv table equals gc's at the pinned commit
+  soak/                            the scratch-city soak: RUNBOOK.md and its harness (runs only on a disposable VM)
+  docs/soak-report.md              the soak report (the first 24-hour soak)
+  docs/soak2-report.md             Soak 2's report (the 12-hour repeat on the per-op cost and core-start fixes)
 ```
 
 ## Install and commands
@@ -104,7 +122,9 @@ source = "<this pack>"
   core (version, pid, live terminals, whether the pack started it).
   `status --env` prints the core's discovery tuple:
   `env $(gc herdr-core status --env) herdr-app` connects the Herdr app to
-  the city's core.
+  the city's core. Run outside a city (`GC_CITY_PATH` unset or empty), it
+  refuses: the fixed bucket's tuple would let herdr-core's own CLI start a
+  core for no city.
 - **`gc herdr-core upgrade`** installs the pin, then hands the city's core
   over with `herdr-core server restart` under the pack's allowlist
   environment: hc keeps every program and its screen across a planned
@@ -134,7 +154,7 @@ warns). They only read: a check never starts a core or writes state.
 |---|---|---|
 | `hc-python` | no `python3`, or one older than 3.9 | |
 | `hc-binary` | not installed; changed since install; from another release; `hc_bin` without `allow_unpinned` | installed without `gc herdr-core install`; writable; `hc_bin` with `allow_unpinned` |
-| `hc-core` | down while the city runs (once a read found it down, and not stopped by `server-stop`: a city `gc stop` parked stays down, OK, until a session start); a failed start in the last 5 minutes; a core of the session on another socket; older than the minimum; started outside the pack; running a binary from outside the pack's install root (or other than `hc_bin` when the city sets one) | version differs from the pin (`upgrade`), including a core still running a build installed before the pin moved; an untested version; a package manager's hc; on Linux, no systemd user manager or lingering off (lingering on is disclosed as a note); inside gc's service cgroup; still running while the city is stopped |
+| `hc-core` | down while the city runs (once a read found it down, and not stopped by `server-stop`: a city `gc stop` parked stays down, OK, until a session start); a failed start in the last 5 minutes; a core of the session on another socket; older than the minimum; started outside the pack; running a binary from outside the pack's install root (or other than `hc_bin` when the city sets one) | version differs from the pin (`upgrade`), including a core still running a build the pack installed before the pin moved (named as an older install of the pack, recognised by its real path under the install root and its `install.json`); an untested version; a package manager's hc (hc reports any binary in a folder it cannot write as from a `system package manager`; the pack's own read-only install of the pinned build is recognised by its real path under the install root, its `install.json` and the pin's sha256, so a symlink at the pinned path is not); on Linux, no systemd user manager or lingering off (lingering on is disclosed as a note); inside gc's service cgroup; still running while the city is stopped |
 | `hc-scope-hygiene` | the city's supervisor or controller, Dolt server or watchdog, or bd proxy carries `HC_SCOPE`, runs under a herdr-core holder or core, or in an `hc-hold-*`/`hc-serve-*` cgroup | its environment cannot be read |
 | `hc-state-perms` | hc's state directories are not this user's 0700 directories, or `terminals.json` is readable by others through them (hc writes it with the umask's mode, which 0700 directories keep private) | |
 
@@ -224,7 +244,8 @@ checked against the app yet, so the sessions may not appear there.
   with whitespace is refused. A read that
   finds the core down answers unknown and starts it in the background, at
   most one at a time and none for five minutes after a failed start, and
-  none while `server-stop` has parked the city (below).
+  none for a city at rest: one `server-stop` parked, or one no core has
+  ever run for (below).
 - **The pack-owned hc config** (`R/hc-config/herdr-core/config.toml`): no
   typed notes into agents (`notes = false`), 16 MB history
   (`history_mb = 16.0`), nothing from `~/.config/herdr-core`. hc reads it
@@ -238,8 +259,10 @@ checked against the app yet, so the sessions may not appear there.
   incarnation nonce (`gc.obj`). The hc terminal name is a digest of the city
   and gc name, which makes a second `terminal.run` of a live session fail.
   Identity (`GC_SESSION_ID`, `GC_RUNTIME_EPOCH`, `GC_INSTANCE_TOKEN`,
-  `GT_PROCESS_NAMES`) is written to `R/pack/<city id>/meta/<gc.obj>.json`
-  (0600) before the terminal exists; the metadata ops read and write it.
+  `GT_PROCESS_NAMES`) and `GC_CONTINUATION_EPOCH` are written to
+  `R/pack/<city id>/meta/<gc.obj>.json` (0600) before the terminal exists;
+  the metadata ops read and write it, so `get-meta` answers the launch's
+  epochs and token from the moment its box exists.
 - **Dead boxes.** A finished record, and a live one no longer running the
   program the pack started (a kept terminal's replacement shell, a lost
   holder), is a dead box: `peek` still reads its screen, `kill-object corpse`
@@ -326,7 +349,53 @@ checked against the app yet, so the sessions may not appear there.
   (unless the session environment sets it), so the transcripts gc reads
   under its own home are the ones the agent writes; the core keeps the
   password-database home.
-- **Start** stages `pack_overlay_dirs`, `overlay_dir` (with
+- **Provision and launch (gc's un-welded start).** `provision` does what
+  `start` does before its terminal: it starts or checks the core, refuses
+  a `fresh_only` provision over any record of the name (exit 73) and a
+  live session (`already exists`, nothing staged), recycles finished and
+  broken records, stages and runs `pre_start` exactly as the config
+  carries them (under `fs.host` gc does that itself into a vacant name),
+  and writes a small provision record (`R/pack/<city id>/provision/`,
+  0600): the identity to seed, and `session_setup` and the setup script
+  when the config carries them. It creates no terminal, spawn file or
+  process, so `is-running` answers false, `observe` absent and
+  `inventory` leaves the name out until `launch`. `launch` creates the
+  terminal as `start` does (metadata first, then the shims, the spawn file
+  and `terminal.run`), waits for the agent's processes, runs the deferred
+  session steps (or its own config's, never both) once the agent runs, and
+  types nothing: gc answers startup dialogs through `watch-startup`,
+  `peek` and `send-keys` and queues the first turn, which its nudge queue
+  sends through `nudge` once the agent takes input. A `fresh_only` launch
+  over any record exits 73 and touches nothing; a launch with no provision
+  record and no record of the name exits 1 (a `stop` between the two ops
+  wins: it drops the record, as `server-stop` drops the city's), and one
+  into a parked city (whatever record it finds) or a never-started city
+  without a record exits 1 without starting a core (it checks and starts
+  the core under the kick lock `server-stop` holds throughout, so a
+  `server-stop` never parks the city in between). Without
+  `fresh_only`, `launch` replaces a running agent: it checks `work_dir`
+  first (a launch whose `work_dir` is missing ends nothing), ends the old
+  incarnation's tree as `stop` does (refused while its processes may
+  survive), creates the new terminal, and only then removes the old
+  record, so the name reads dead, never absent, in between. The new
+  incarnation keeps the old one's metadata (a warm box keeps its keys)
+  less the pack's own per-incarnation keys, with the provision record's
+  identity and the launch env's over it: a key the config does not carry
+  keeps the box's value, and `get-meta` answers the new launch from the
+  moment `launch` returns, before gc writes it. Known limits: a provision
+  record is good for 10 minutes (a gc that crashed between the two ops
+  provisions again); an agent that exits during startup fails the launch
+  and leaves its box for gc's failed-start cleanup, which checks the box's
+  token only on a fresh start; the pack cannot fence input, so gc checks a
+  queued first turn against the live launch just before the send, not at
+  the keystroke; and an agent that reports `blocked` (its own question)
+  refuses the turn (`pending_interaction`, nothing typed) until it is
+  answered, while gc's queue keeps it first; and a provision over a live
+  intact session refuses with "already exists" (exit 1), which gc at
+  f5302d1 maps to a session collision only for `start`, so its non-fresh
+  start paths read it as a plain provider error.
+- **Start** (the welded start every gc without gastownhall/gascity#9226
+  calls) stages `pack_overlay_dirs`, `overlay_dir` (with
   `per-provider/<GC_PROVIDER>/`) and `copy_files`, runs `pre_start`
   (fatal), creates the terminal in `work_dir` (which must exist by then;
   the home without one), runs `session_setup` and the setup script
@@ -549,6 +618,16 @@ checked against the app yet, so the sessions may not appear there.
   With the core down and nothing of it running, `is-running` and
   `process-alive` answer `false` and `stop` ends what the metadata still
   names, parked or not, without starting a core.
+- **A city that never started reads empty.** hc keeps every record of a
+  session, live or finished, under `$XDG_STATE_HOME/herdr-core/<session>`,
+  which it creates before any core or holder of the session runs. While
+  that directory does not exist and nothing of the core runs, the city is
+  at rest like a parked one: every read answers an empty city and none
+  starts a core, so `gc doctor` before `gc start` starts nothing. Its first
+  session start brings the core up. A directory that cannot be examined,
+  or a holder of the session still running, is not taken for a city that
+  never started: reads answer unknown and kick, as for any core that is
+  down.
 - **Not implemented**: `exec`, `provision` and `check-image` (exit 2 without
   reading stdin), `program-status` and session events.
 
@@ -610,7 +689,13 @@ send held past the deadline) and `dead` (every record reads finished).
 - **Deterministic discovery.** Every gc process of a city (supervisor, CLI,
   cron, ssh, sudo) must find the same core. The city key is the raw
   `GC_EXEC_CITY_PATH` (`GC_CITY_PATH` for doctor and pack commands), or the
-  fixed bucket `unscoped` when it is unset: never the cwd. The city id is
+  fixed bucket `unscoped` when it is unset: never the cwd. That bucket only
+  identifies: an op whose `GC_EXEC_CITY_PATH` is unset or empty names no
+  city, and no core is started or read for it. `observe` answers unknown,
+  `inventory` incomplete, every other op but `protocol` exits 1 naming the
+  variable; `restart-core` and `upgrade` refuse without `GC_CITY_PATH`, and
+  `status` reports only the pin and the install (`status --env` refuses).
+  See [Running outside a city](#running-outside-a-city). The city id is
   `sha256(machine + "\0" + key)`, where `machine` is what herdr-core itself
   keys a machine on: `/etc/machine-id`, or on macOS the hardware UUID
   (IOPlatformUUID, read in process). Only when `/etc/machine-id` is missing,
@@ -628,10 +713,37 @@ send held past the deadline) and `dead` (every record reads finished).
   `<session>.holder.<8hex>.sock` sockets hc binds beside it
   (herdr-core `crates/herdr-core/src/paths.rs`), moves to
   `/tmp/gc-herdr-core-<uid>/`.
-- **Deadlines.** An op's deadline is `GC_EXEC_DEADLINE_MS` when gc sends it
-  (no gc release does yet), else gc's own timeout for the op (30 s; 120 s for
-  start; 4 s for observe and is-attached). Every inner wait ends at least
-  1 s before it.
+- **Deadlines.** An op's deadline is `GC_EXEC_DEADLINE_MS` when gc sends it,
+  else gc's own timeout for the op (30 s; 120 s for start; 4 s for observe
+  and is-attached). gc sends it (gastownhall/gascity#9012) on every op but
+  `attach`, and on `watch-startup` only when its start has a deadline
+  (`[session] startup_timeout`, 60 s by default). Every inner wait ends at
+  least 1 s before it.
+- **How ops end.** When gc cancels an op (its deadline passed, or the caller
+  stopped waiting) it sends SIGTERM to the op's process group and SIGKILL
+  2 s later, and reports the op canceled whatever it exits with. The runner
+  turns SIGTERM into exit 1 (`<op>: canceled (terminated)`); a SIGTERM that
+  arrives while Python is still loading the pack, before anything is read or
+  written, ends the process by the signal instead. An op whose gc has exited
+  ends with exit 1 and prints nothing more.
+
+  `watch-startup` is different. It streams the screen until gc stops
+  reading, and gc then ends it with SIGKILL to the process, with no SIGTERM
+  first. Every `watch-startup` ends that way: one per start of an agent
+  whose provider lists `process_names` or sets `accept_startup_dialogs`,
+  usually within a second. It ends itself (exit 0) only 1 s before its
+  deadline. It only reads the name's records and the box's screen over hc's
+  socket. It starts no process, and it writes nothing to stderr while it
+  streams (gc would read stderr as the stream failing and recheck the screen
+  with `peek`). So the kill leaves nothing behind.
+
+  A session's `stop` ends its whole process tree, so an op started by a gc
+  command inside the session (an agent acknowledging a drain, say) can also
+  end by SIGTERM.
+
+  In an op trace, then, `watch-startup` ending by signal 9 and an occasional
+  op ending by signal 15 are expected. Any other op ending by signal 9
+  outlived gc's 2 s grace, or something else killed it.
 - **The hc client.** One plain-mode connection per call, and every
   connection opens with the core's hello, gated (generation 1, at least the
   policy's minimum version) before the call is written on it: a core
@@ -647,6 +759,43 @@ send held past the deadline) and `dead` (every record reads finished).
   (UTF-8) or more, `GC_INSTANCE_TOKEN` always, and secret-looking
   assignments. Tracebacks appear only under `GC_HERDR_CORE_DEBUG=1`,
   redacted too.
+- **Per-op cost.** gc runs every op as a fresh process, so every import is
+  paid on every call. Each op loads only its own modules: the op table names
+  each handler by module and imports it when the op runs, and the modules
+  and standard library that only cold paths need are imported where they
+  are used (`tests/unit/test_op_imports.py` fails when a hot op loads one).
+  Value records use `rpp.frozen` rather than `dataclasses`: a frozen
+  dataclass costs about a millisecond per class per process to define on
+  CPython 3.9-3.14, which a one-process-per-op runtime pays on every op.
+  Nor do they use `typing.NamedTuple`, which on CPython 3.14 imports
+  `annotationlib` and `ast`.
+  `tests/bench_ops.py` measures each op's CPU (see Tests).
+
+## Running outside a city
+
+The pack needs `GC_EXEC_CITY_PATH` on every op that can start a session or
+its core (`start`, every op that reads or drives a session, `server-stop`):
+it names the city, and the pack keys the core and its state on it. gc sets
+it, with `GC_EXEC_CITY_NAME`, on every op it runs for a city, so a city's
+supervisor, reconciler and CLI never meet the refusal. Doctor checks and
+`gc herdr-core` commands use `GC_CITY_PATH`, which gc sets on them.
+
+`gc runtime check` and `gc runtime conformance` run the pack outside any
+city, so until their runners give the provider a private city, run them
+with a scratch one, as `tests/conformance.sh` does:
+
+```sh
+scratch="$(mktemp -d)"
+export GC_EXEC_CITY_NAME=scratch GC_EXEC_CITY_PATH="$scratch/city"
+export GC_EXEC_STATE_DIR="$scratch/state"
+gc runtime check <pack>/assets/bin/gc-runtime-herdr-core
+gc runtime conformance <pack>/assets/bin/gc-runtime-herdr-core
+```
+
+The scratch city and the conformance kit's own city keys each get their
+own core under the scratch state directory: stop each before removing the
+directory, as the script's teardown does. Never give them a live city's
+path: the conformance kit starts and ends sessions in the city it is given.
 
 ## Tests
 
@@ -679,17 +828,139 @@ build on `PATH` or in `GC_BIN`; `PYTHON` is an interpreter with
 GC_BIN=/path/to/gc PYTHON=python tests/conformance.sh --json
 ```
 
-It runs `gc runtime check` and `gc runtime conformance` and fails unless
-every requirement passes or is skipped and the report is v2-ready. All state
-goes to a scratch `GC_EXEC_STATE_DIR`; `--default-root` (CI only) proves the
+It runs `gc runtime check` and `gc runtime conformance` in a scratch city
+(`GC_EXEC_CITY_PATH` under its scratch directory) and fails unless every
+requirement passes or is skipped, the report is v2-ready, and the provision
+group (`RPP-PROVISION-001` to `005`) passes rather than skips. All state goes
+to a scratch `GC_EXEC_STATE_DIR`; `--default-root` (CI only) proves the
 default state root instead. Without `--json` it reads the text report, for a
 gc that cannot encode it.
 
-CI runs all of this in the `runtime-herdr-core` job on Python 3.9 and 3.12,
-with gc pinned to a gascity commit, and the unit tier again in the shared
-pytest step.
+gc's un-welded launch contract (`runtimetest.RunUnweldedLaunchContract`)
+runs through gc's own exec provider against fake-hc, with the pinned
+gascity module (or a local checkout in `GASCITY_SRC`):
+
+```bash
+GASCITY_PIN=<commit> PYTHON=python tests/gccontract/run.sh
+```
+
+It copies the module to a scratch directory, installs
+`tests/gccontract/unwelded_test.go.in` there as a test of gc's
+`internal/runtime/exec` package, and runs it: the launch is identified from
+the moment the start returns, the first turn is handed back and queued, a
+startup dialog is answered before it, the queue delivers it once, a refused
+turn is retried, a fresh start over a held name collides, and an agent that
+dies during startup leaves no box. The packs repository never compiles the
+template itself.
+
+`tests/bench_ops.py` measures each op's CPU the way gc runs it: a fresh
+process per run, against fake-hc on a scratch state root it removes after.
+It prints the median and p90 CPU (user+sys) and the median wall time per op;
+`--compare` interleaves runs of a second entry, such as the runtime at an
+older commit, and prints before, after and the change:
+
+```bash
+mkdir /tmp/hcbase && git -C .. archive <commit> runtime-herdr-core | tar -x -C /tmp/hcbase
+python tests/bench_ops.py --runs 30 --compare /tmp/hcbase/runtime-herdr-core/assets/bin/gc-runtime-herdr-core
+```
+
+The process-table ops (`observe` with names, `is-attached`, `inventory`,
+`process-alive`, `start`, `stop`) scale with the host's process count, which
+the bench prints.
+
+CI runs all of this in the `runtime-herdr-core` job on Python 3.9 and 3.12
+(the contract harness on the 3.12 leg), with gc pinned to a gascity commit,
+and the unit tier again in the shared pytest step. The 3.12 leg also runs `tests/unit/test_op_imports.py` on
+Python 3.14, since what an op imports can change with the interpreter.
+
+The soak harness (`soak/`, see `soak/RUNBOOK.md`) runs a scratch city on
+a real herdr-core, but only on a disposable VM: every tool refuses unless
+`/etc/gc-soak-throwaway` holds the host's own machine id. Its unit tests run
+anywhere, on synthetic logs and fake-hc:
+
+```bash
+python -m pytest soak/tests -q
+(cd soak && python -m mypy --config-file mypy.ini && python -m mypy --config-file mypy.ini bin/soak-agent)
+```
 
 When the hc pin moves, re-vendor `tests/fakehc/hc.openrpc.json` from the new
 tag and update its provenance file; the network check then proves the copy.
 Check the tag's `crates/herdr-core/src/config.rs` against `HC_CONFIG_KEYS` in
-`tests/fakehc/hcconfig.py` too.
+`tests/fakehc/hcconfig.py` too, and that hc still keeps its records under
+`$XDG_STATE_HOME/herdr-core/<session>` (`paths.rs`) and creates that directory
+before any core or holder runs: a city without it reads empty.
+
+### Live tier
+
+`tests/live` drives the pack against the pinned herdr-core itself, fetched
+by `tests/live/fetch_hc.py` through the pack's own install path (the release
+manifest must agree with `hc-pin.json`, and the archive's sha256 must equal
+the pin's before anything is written). It SIGKILLs hc holders and holder
+cgroups on purpose, so it refuses to run unless `GITHUB_ACTIONS=true`, or
+unless `GC_HC_LIVE_THROWAWAY_HOST` equals `$HOME` on a disposable machine.
+Never run it on a host that runs other cities, a Herdr app or anything you
+want to keep.
+
+The `runtime-herdr-core live` workflow runs it nightly, on demand, and on
+pull requests that change the workflow or `tests/live`. It is not a required
+check yet. It has two placement lanes: `plain` (the core gets a scratch
+runtime directory, so hc places nothing in systemd units) and `systemd` (a
+real user manager started with lingering: the core and holders run in
+`hc-serve-*` and `hc-hold-*` units). A runner without a user manager fails the
+systemd lane and says so in the job summary.
+
+Suites (each in its own scratch `GC_EXEC_STATE_DIR`; teardown stops every
+core under it and fails if any hc process or unit of the run is left):
+
+- `gc runtime check` and `gc runtime conformance --json` against the real hc
+  (gc at the same pinned gascity commit as the fake-hc job), in a named
+  scratch city (`GC_EXEC_CITY_NAME` and `GC_EXEC_CITY_PATH`), since the pack
+  starts no session for an op that names no city: v2-ready, no failed
+  requirement, the provision group passing;
+- gc's own start ladder: the pinned gc's controller (`gc start
+  --foreground`) over a scratch city that imports the pack runs each agent
+  as an always-on named session. A workspace-trust dialog at launch is
+  answered by gc before the first turn, which is typed once at the prompt,
+  and `start` is never called (the pack's test op log, `GC_HC_TEST_OPLOG`,
+  honoured only under `GC_HC_TEST=1`, records each op's name, session,
+  exit code and outcome word, never a payload). A first turn the agent
+  refuses with OSC 7501 `blocked` is answered `pending_interaction`, types
+  nothing, and is typed exactly once after the person answers, with
+  nothing dead-lettered;
+- each lane really is its placement;
+- holder crashes: infrastructure stand-ins with gc's and bd's infrastructure
+  argv, started detached from an agent's shell, under a holder SIGKILL (K1)
+  in four cases (A: launcher strip and re-scope plus an infrastructure
+  scope; B: no re-scope; C: no launcher, the negative control that must lose
+  the infrastructure; D: launcher only), and under a cgroup-wide kill of the
+  holder's unit (K2) on the systemd lane for C and D. In C a witness the
+  agent leaves in the holder's cgroup without `HC_SCOPE` (out of the sweep's
+  reach) survives K1 and dies under K2, so K2's cgroup-wide reach is shown,
+  not assumed. A and B under K2 need
+  gc's own infrastructure scope around a real managed store and are skipped
+  with that reason;
+- a kept terminal restarted after a holder loss reads dead, and gc's
+  reaction (kill the object, start again) brings the session back;
+- a nudge held by a person typing every second for 60 s (an `hc attach` on
+  a pseudo-terminal) is typed exactly once, after they stop, while gc's
+  queue redelivers on anything but a delivery; `observe` stays within 4 s;
+- session secrets leave no trace on disk after the session ends, a `start`
+  (or a `launch` after `provision`) killed mid-flight before its
+  `terminal.run` leaves no spawn file past the next op's sweep, and a secret echoed to the screen is gone once the record
+  is (the systemd lane checks the production spawn directory under
+  `/run/user/<uid>`; the plain lane a scratch one);
+- an agent's own `hc` with the city core SIGKILLed: the shim refuses (or
+  reaches the city's own core if a holder restarted it), no hc core or
+  holder carries the agent's environment, and a second session is not
+  refused as foreign;
+- holder-loss orphans: the agent's `setsid sleep` is reaped by the corpse
+  kill while a fenced infrastructure stand-in survives;
+- a core started outside the pack is refused with the `restart-core` fix.
+
+Every kill the harness performs targets a process it started (recorded with
+its start time), a process carrying the run's mark, hc runtime of the run's
+own scratch state root, or the `hc-hold-*` unit read from the cgroup of one
+of its own core's holders, and goes through a pidfd where Python has one. The
+suites drive only the binary `fetch_hc.py` installed and verified against the
+pin. The harness logic itself is unit-tested against fake-hc
+(`tests/unit/test_live_harness.py`).

@@ -11,17 +11,19 @@ core, reachable, holds no record of the name, live or finished (rule 7).
 the core down and nothing of it running (no holder, no core process), they
 answer ``false`` and kick nothing.
 
-A city whose core ``server-stop`` stopped (parked, :mod:`.core`) stays
-stopped: no read kicks a start, and with nothing of the core running every
-read answers an empty city (``observe`` absent, ``inventory`` complete and
+A city at rest (:func:`.core.at_rest`) stays at rest: one whose core
+``server-stop`` stopped (parked), or one no core has ever run for, while
+nothing of the core runs. No read kicks a start for it, and every read
+answers an empty city (``observe`` absent, ``inventory`` complete and
 empty, no session running, attached or on screen). That is the truth: the
-pack ended and removed every record before it stopped the core, and only a
-start, which clears the mark first, creates one.
+pack ended and removed every record before it stopped the core, hc keeps
+every record under a state directory a never-started city does not have,
+and only a start, which clears the mark first, creates one.
 """
 
 from __future__ import annotations
 
-from typing import Dict, Final, FrozenSet, List, Mapping, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Dict, Final, FrozenSet, List, Mapping, Optional, Sequence, Tuple
 
 from ..hc.client import HcClient
 from ..hc.errors import HcError, HcRpcError, HcUnreachable
@@ -39,15 +41,19 @@ from ..rpp.wire import (
     readable_name,
     rfc3339_ms,
 )
-from . import activity
-from .attach import attached, viewer_targets
 from .context import Host, OpContext
-from .core import kick, parked
-from .corescan import nothing_runs
 from .metastore import Meta, MetaError, MetaStore
 from .naming import LABEL_CITY, LABEL_SESSION, city_label
 from .procs import ProcError, Snapshot, expand_names, find_agent, is_launching, opaque_under
 from .records import box_object, group_by_session, is_intact, newest, object_of
+
+if TYPE_CHECKING:
+    from . import activity
+
+# The core's code (:mod:`.core`, :mod:`.corescan`) is imported only on the
+# paths that find the core down, and attachment and activity
+# (:mod:`.attach`, :mod:`.activity`) only by the ops that report them: gc runs
+# every op as a fresh process, so a read pays only for what it uses.
 
 META_GC_AGE_S: Final = 600.0
 """A metadata file no record carries is removed once it is this old (a
@@ -90,15 +96,22 @@ def read_meta(ctx: OpContext, record: Terminal) -> Tuple[Optional[Meta], bool]:
 
 def unreachable(ctx: OpContext, err: HcError) -> None:
     """A read found the core down or failing: kick a start when it is down
-    (never while it is parked)."""
+    (never for a city at rest, :func:`.core.kick_due`)."""
     if isinstance(err, HcUnreachable):
+        from .core import kick
+
         kick(ctx)
 
 
-def city_stopped(ctx: OpContext, err: HcError) -> bool:
-    """Whether the core does not answer because ``server-stop`` stopped it,
-    and nothing of it runs: the city holds no session."""
-    return isinstance(err, HcUnreachable) and parked(ctx) and nothing_runs(ctx)
+def city_at_rest(ctx: OpContext, err: HcError) -> bool:
+    """Whether the core does not answer because the city is at rest
+    (parked or never started, with nothing of it running): the city holds
+    no session."""
+    if not isinstance(err, HcUnreachable):
+        return False
+    from .core import at_rest
+
+    return at_rest(ctx)
 
 
 def agent_state(
@@ -125,6 +138,16 @@ def try_snapshot(host: Host) -> Optional[Snapshot]:
         return None
 
 
+def observe_unknown() -> OpResult:
+    """``observe``'s answer when it cannot be told (an op that names no city)."""
+    return OpResult.answer(ObserveAnswer(state="unknown").encode())
+
+
+def inventory_unknown() -> OpResult:
+    """``inventory``'s answer when it cannot be told (an op that names no city)."""
+    return OpResult.answer(InventoryAnswer(complete=False, sessions=()).encode())
+
+
 # --- observe ------------------------------------------------------------------------------
 
 
@@ -141,7 +164,7 @@ def op_observe(ctx: OpContext) -> OpResult:
     except (LockTimeout, LockFileError):
         return OpResult.answer(ObserveAnswer(state="unknown").encode())
     except HcError as err:
-        if city_stopped(ctx, err):
+        if city_at_rest(ctx, err):
             return OpResult.answer(ObserveAnswer(state="absent").encode())
         unreachable(ctx, err)
         return OpResult.answer(ObserveAnswer(state="unknown").encode())
@@ -160,6 +183,8 @@ def op_observe(ctx: OpContext) -> OpResult:
 
 
 def _collect_garbage(ctx: OpContext, live_objects: FrozenSet[str]) -> None:
+    from . import activity
+
     store = meta_store(ctx)
     now = ctx.host.now_ms() / 1000.0
     stale = [obj for obj, mtime in store.objects().items() if obj not in live_objects and now - mtime > META_GC_AGE_S]
@@ -180,6 +205,8 @@ def refresh_screens(ctx: OpContext, client: HcClient, records: Sequence[Terminal
     not read, so they report no last activity, never a stale time; their
     stored entries stay for the next comparison. Raises
     :class:`~..rpp.cancel.Cancelled` once the op is canceled."""
+    from . import activity
+
     screens: Dict[str, str] = {}
     unread: List[str] = []
     for record in records:
@@ -202,11 +229,13 @@ def refresh_screens(ctx: OpContext, client: HcClient, records: Sequence[Terminal
 
 
 def op_inventory(ctx: OpContext) -> OpResult:
+    from .attach import viewer_targets
+
     client = ctx.client(read=True)
     try:
         records = list_city(client, ctx)
     except HcError as err:
-        if city_stopped(ctx, err):
+        if city_at_rest(ctx, err):
             return OpResult.answer(InventoryAnswer(complete=True, sessions=()).encode())
         unreachable(ctx, err)
         return OpResult.answer(InventoryAnswer(complete=False, sessions=()).encode())
@@ -240,6 +269,8 @@ def _inventory_entry(
     seen: Dict[str, activity.Seen],
 ) -> InventoryEntry:
     """The inventory entry of ``name``, whose newest record is ``record``."""
+    from .attach import attached
+
     meta, readable = read_meta(ctx, record)
     running = is_intact(record)
     agent: Optional[AgentState] = None
@@ -267,6 +298,8 @@ def _inventory_entry(
 def _last_activity(ctx: OpContext, record: Terminal, seen: Mapping[str, activity.Seen]) -> Optional[str]:
     """A running box's last activity; None (unknown) for one that never
     reported whose screen this pass did not read."""
+    from . import activity
+
     entry = activity.object_seen(record, seen)
     if not record.reported and (entry is None or not entry.changed_ms):
         return None
@@ -284,12 +317,16 @@ def current_record(ctx: OpContext, name: str, *, liveness: bool = False) -> Opti
     socket, no core process: :func:`.corescan.nothing_runs`) answers no
     record, and kicks no start: nothing of the name runs, and a core started
     for that answer would outlive a stopped city. Every read answers no
-    record for a parked city (:func:`city_stopped`)."""
+    record for a city at rest (:func:`city_at_rest`)."""
     try:
         return newest(list_city(ctx.client(read=True), ctx, name), name)
     except HcError as err:
-        if isinstance(err, HcUnreachable) and (liveness or parked(ctx)) and nothing_runs(ctx):
-            return None
+        if isinstance(err, HcUnreachable):
+            from .core import at_rest
+            from .corescan import nothing_runs
+
+            if nothing_runs(ctx) if liveness else at_rest(ctx):
+                return None
         unreachable(ctx, err)
         raise OpError(f"cannot read the city's core: {err}") from None
 
@@ -325,7 +362,7 @@ def op_list_running(ctx: OpContext) -> OpResult:
     try:
         records = list_city(ctx.client(read=True), ctx, finished=False)
     except HcError as err:
-        if city_stopped(ctx, err):
+        if city_at_rest(ctx, err):
             return OpResult.ok()
         unreachable(ctx, err)
         raise OpError(f"cannot read the city's core: {err}") from None
@@ -338,6 +375,8 @@ def op_list_running(ctx: OpContext) -> OpResult:
 
 
 def op_is_attached(ctx: OpContext) -> OpResult:
+    from .attach import attached, viewer_targets
+
     name = session_arg(ctx.request)
     record = current_record(ctx, name)
     if record is None:
@@ -350,6 +389,8 @@ def op_is_attached(ctx: OpContext) -> OpResult:
 
 
 def op_get_last_activity(ctx: OpContext) -> OpResult:
+    from . import activity
+
     name = session_arg(ctx.request)
     record = current_record(ctx, name)
     if record is None or not is_intact(record):
@@ -449,6 +490,8 @@ def op_remove_meta(ctx: OpContext) -> OpResult:
 
 
 __all__ = [
+    "inventory_unknown",
+    "observe_unknown",
     "op_get_last_activity",
     "op_get_meta",
     "op_inventory",

@@ -4,7 +4,6 @@ an in-process fake-hc: the observe.v1 promises (exec-session-provider.md
 
 from __future__ import annotations
 
-import dataclasses
 import json
 import os
 import subprocess
@@ -15,6 +14,7 @@ from typing import Any, Dict, List
 import pytest
 from cityharness import City, make_city
 from fakehc.rawclient import raw_call
+from gc_runtime_herdr_core.rpp import frozen
 
 IDENTITY = {
     "GC_SESSION_ID": "mc-1",
@@ -364,7 +364,7 @@ def test_inventory_reports_unknown_activity_for_a_screen_it_did_not_read(
     from gc_runtime_herdr_core.rpp.wire import rfc3339_ms
 
     clock = [int(time.time() * 1000)]
-    city.host = dataclasses.replace(city.host, now_ms=lambda: clock[0])
+    city.host = frozen.replace(city.host, now_ms=lambda: clock[0])
     assert city.start("mc-a", start_config()).code == 0
     assert city.start("mc-b", start_config()).code == 0
 
@@ -661,3 +661,23 @@ def test_an_agent_that_dies_during_startup_fails_the_start(city: City) -> None:
     assert done.code == 1 and "exited during startup" in done.stderr
     one_shot = city.start("mc-b", start_config(command="exit 0", lifecycle="one_shot"))
     assert one_shot.code == 0, one_shot.stderr
+
+
+def test_stop_of_a_provisioned_only_name_drops_its_record_and_exits_0(city: City) -> None:
+    from gc_runtime_herdr_core.herdrcore.provisioned import record_path
+
+    assert city.run("provision", "mc-a", stdin=start_config().encode()).code == 0
+    path = Path(record_path(city.context(), "mc-a"))
+    assert path.exists()
+    done = city.run("stop", "mc-a")
+    assert done.code == 0, done.stderr
+    assert not path.exists()
+    assert city.run("stop", "mc-a").code == 0
+
+
+def test_a_welded_start_drops_a_stale_provision_record(city: City) -> None:
+    from gc_runtime_herdr_core.herdrcore.provisioned import record_path
+
+    assert city.run("provision", "mc-a", stdin=start_config().encode()).code == 0
+    assert city.start("mc-a", start_config()).code == 0
+    assert not Path(record_path(city.context(), "mc-a")).exists()
