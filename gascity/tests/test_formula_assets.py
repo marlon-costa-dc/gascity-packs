@@ -533,15 +533,15 @@ def resolve_formula(root: pathlib.Path, name: str, seen: tuple[str, ...] = ()) -
         "formula": data["formula"],
         "description": data.get("description", ""),
         "version": data.get("version", 1),
-        "contract": data.get("contract", ""),
+        "requires": dict(data.get("requires", {})),
         "target_required": data.get("target_required"),
         "vars": {},
         "steps": [],
     }
     for parent in parents:
         parent_data = resolve_formula(root, parent, (*seen, name))
-        if not merged["contract"]:
-            merged["contract"] = parent_data.get("contract", "")
+        for key, constraint in parent_data.get("requires", {}).items():
+            merged["requires"].setdefault(key, constraint)
         if merged["target_required"] is None:
             merged["target_required"] = parent_data.get("target_required")
         merged["vars"].update(parent_data.get("vars", {}))
@@ -566,15 +566,15 @@ def resolve_formula_from_dirs(formula_dirs: list[pathlib.Path], name: str, seen:
         "formula": data["formula"],
         "description": data.get("description", ""),
         "version": data.get("version", 1),
-        "contract": data.get("contract", ""),
+        "requires": dict(data.get("requires", {})),
         "target_required": data.get("target_required"),
         "vars": {},
         "steps": [],
     }
     for parent in parents:
         parent_data = resolve_formula_from_dirs(formula_dirs, parent, (*seen, name))
-        if not merged["contract"]:
-            merged["contract"] = parent_data.get("contract", "")
+        for key, constraint in parent_data.get("requires", {}).items():
+            merged["requires"].setdefault(key, constraint)
         if merged["target_required"] is None:
             merged["target_required"] = parent_data.get("target_required")
         merged["vars"].update(parent_data.get("vars", {}))
@@ -756,7 +756,7 @@ class FormulaAssetTests(unittest.TestCase):
             data = tomllib.loads(path.read_text(encoding="utf-8"))
             name = path.name.removesuffix(".formula.toml")
             self.assertEqual(data["formula"], name)
-            self.assertEqual(data["contract"], "graph.v2")
+            self.assertEqual(data["requires"]["formula_compiler"], ">=2.0.0")
             var_names = set(data.get("vars", {}))
             self.assertNotIn("issue", var_names)
             self.assertNotIn("bead_id", var_names)
@@ -830,6 +830,114 @@ class FormulaAssetTests(unittest.TestCase):
                 self.assertIn(required, close)
 
         # The fragment is shared by every graph.v2 worker in gascity and the
+    def test_role_worker_reruns_failed_ci_jobs_only(self) -> None:
+        # Failed jobs only, no full rerun, no cancel-and-rerun.
+        root = pathlib.Path(__file__).resolve().parents[1]
+        text = (root / "template-fragments" / "gc-role-worker.template.md").read_text(encoding="utf-8")
+        section = text[text.index("## CI Reruns") : text.index("## Invariants")]
+        for required in (
+            "`gh run rerun <run-id> --failed`",
+            "Never re-run all jobs",
+            "Never cancel a progressing run to rerun it",
+            "infrastructure that is still down, report\nit and wait",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, section)
+        # The pack is public and opt-in: no claim about a city's gh guard, no
+        # city-specific farm names (those live in the city overlay).
+        for city_specific in ("rbe-west", "rbe_ping", "refuses"):
+            with self.subTest(city_specific=city_specific):
+                self.assertNotIn(city_specific, section)
+
+    def test_role_worker_stops_on_non_clearing_bead_errors(self) -> None:
+        # A claim whose bead read can never succeed (wrong store, missing bead)
+        # must end in one report or one fail-close, not an unbounded retry
+        # loop: ga-b1jo91 looped ~23h on a dead store that a worktree `bd`
+        # resolved to.
+        root = pathlib.Path(__file__).resolve().parents[1]
+        text = (root / "template-fragments" / "gc-role-worker.template.md").read_text(encoding="utf-8")
+        raw = text[text.index("## Bead Errors") : text.index("## Continue")]
+        section = " ".join(raw.split())
+
+        for required in (
+            "never plain `bd`",
+            "`GC_CITY_PATH` selects the city",
+            "Do not `cd` elsewhere",
+            "never re-run a failed claim",
+            "background retry loop",
+            "schedule a wakeup",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, section)
+
+        blocks = [" ".join(block.split()) for block in re.split(r"\n\n(?:- )?|\n- ", raw)]
+        non_clearing = next(b for b in blocks if b.startswith("Non-clearing ("))
+        transient = next(b for b in blocks if b.startswith("Transient ("))
+        fail_close = next(b for b in blocks if b.startswith("Fail-close:"))
+        unclosed = next(b for b in blocks if b.startswith("If `gc gc claim` failed"))
+
+        # The prompt's classes map 1:1 onto the controller's failure classes
+        # (internal/dispatch/retry.go): non-clearing is terminal `hard`; an
+        # exhausted transient error is `transient`, so the controller
+        # re-dispatches it within the formula's bounded max_attempts.
+        for hard_error in ("bead not found", "city or store not found", "permission refused"):
+            with self.subTest(non_clearing=hard_error):
+                self.assertIn(hard_error, non_clearing)
+                self.assertNotIn(hard_error, transient)
+        self.assertIn("do not retry", non_clearing)
+        self.assertIn("`gc.failure_class=hard`", non_clearing)
+        self.assertNotIn("transient", non_clearing)
+
+        for transient_error in (
+            "store unreachable",
+            "circuit breaker open",
+            "timeout",
+            "lock contention",
+            "connection reset",
+        ):
+            with self.subTest(transient=transient_error):
+                self.assertIn(transient_error, transient)
+                self.assertNotIn(transient_error, non_clearing)
+        self.assertIn("at most twice", transient)
+        self.assertIn("`gc.failure_class=transient`", transient)
+        self.assertNotIn("hard", transient)
+        self.assertNotIn("non-clearing", transient.lower())
+
+        # After a fail-close the bead is resolved: continue normally (drain on
+        # an empty continuation group, claim the next member otherwise). Only
+        # a failed claim or an unwritable bead stops without draining, since
+        # that claim may hold an assignment the controller must see.
+        self.assertIn("`gc.failure_reason`", fail_close)
+        self.assertIn("go to Continue", fail_close)
+        self.assertNotIn("drain", fail_close.lower())
+        self.assertNotIn("stop", fail_close.lower())
+        self.assertIn("cannot be updated or closed", unclosed)
+        self.assertIn("Do not drain", unclosed)
+        self.assertEqual(section.count("Do not drain"), 1)
+
+        # Role-neutral and city-neutral: the session env names the city.
+        self.assertNotRegex(section, r"--city\s+/")
+        self.assertNotRegex(section, r"/data/|/home/")
+
+    def test_role_worker_pr_handoff_defers_to_bead_contract(self) -> None:
+        root = pathlib.Path(__file__).resolve().parents[1]
+        text = (root / "template-fragments" / "gc-role-worker.template.md").read_text(encoding="utf-8")
+        close = text[text.index("## Close") : text.index("## Continue")]
+
+        for required in (
+            "Never merge a pull request yourself unless the bead explicitly",
+            "canonical PR URL",
+            "PR or publish metadata the bead's result contract requests",
+            "If the bead or its formula names a handoff",
+            "never invent a recipient",
+            "do not claim a handoff",
+            "`gc.outcome=fail`",
+            "`gc.failure_class=pr_handoff_failed`",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, close)
+
+        # The fragment is shared by every formulas v2 worker in gascity and the
         # derived packs. A hard-coded coordinator recipient, or a mail send
         # chained in front of the close, strands the claimed bead whenever that
         # recipient does not resolve or the mail store is unavailable.
@@ -1383,7 +1491,7 @@ class FormulaAssetTests(unittest.TestCase):
             with self.subTest(formula=name):
                 data = load_formula(root, name)
                 self.assertEqual(data["formula"], name)
-                self.assertEqual(data["contract"], "graph.v2")
+                self.assertEqual(data["requires"]["formula_compiler"], ">=2.0.0")
                 self.assertTrue(data["internal"])
                 self.assertNotIn("catalog", data)
                 self.assertNotIn("extends", data)
@@ -1966,7 +2074,7 @@ class FormulaAssetTests(unittest.TestCase):
         root = pathlib.Path(__file__).resolve().parents[1]
         review = load_formula(root, "build-basic-review")
         self.assertEqual(review["type"], "expansion")
-        self.assertEqual(review["contract"], "graph.v2")
+        self.assertEqual(review["requires"]["formula_compiler"], ">=2.0.0")
         self.assertEqual(
             review["vars"]["implementation_target"]["default"],
             "gc.implementation-worker",
@@ -2423,7 +2531,7 @@ class FormulaAssetTests(unittest.TestCase):
                     expansion = load_formula(pack_root, expansion_name)
                     self.assertEqual(expansion["formula"], expansion_name)
                     self.assertEqual(expansion["type"], "expansion")
-                    self.assertEqual(expansion["contract"], "graph.v2")
+                    self.assertEqual(expansion["requires"]["formula_compiler"], ">=2.0.0")
 
                     nodes = formula_nodes(expansion)
                     self.assertGreaterEqual(len(nodes), 4)
@@ -2450,7 +2558,7 @@ class FormulaAssetTests(unittest.TestCase):
             item_formula = load_formula(pack_root, expected["implementation_formula"])
             with self.subTest(pack=pack_name, item_formula=expected["implementation_formula"]):
                 self.assertEqual(item_formula["formula"], expected["implementation_formula"])
-                self.assertEqual(item_formula["contract"], "graph.v2")
+                self.assertEqual(item_formula["requires"]["formula_compiler"], ">=2.0.0")
                 self.assertEqual(item_formula["extends"], ["do-work"])
                 self.assertNotEqual(item_formula.get("type"), "expansion")
                 self.assertTrue(item_formula["target_required"])
@@ -2526,7 +2634,7 @@ class FormulaAssetTests(unittest.TestCase):
             shared_item_formula = load_formula(pack_root, expected["implementation_item_formula"])
             with self.subTest(pack=pack_name, item_formula=expected["implementation_item_formula"]):
                 self.assertEqual(shared_item_formula["formula"], expected["implementation_item_formula"])
-                self.assertEqual(shared_item_formula["contract"], "graph.v2")
+                self.assertEqual(shared_item_formula["requires"]["formula_compiler"], ">=2.0.0")
                 self.assertEqual(shared_item_formula["extends"], ["do-work-item"])
                 self.assertNotEqual(shared_item_formula.get("type"), "expansion")
                 self.assertTrue(shared_item_formula["target_required"])
@@ -3913,7 +4021,7 @@ class FormulaAssetTests(unittest.TestCase):
         for name, (url_var, optional_vars) in expected.items():
             with self.subTest(name=name):
                 data = resolve_formula(root, name)
-                self.assertEqual(data["contract"], "graph.v2")
+                self.assertEqual(data["requires"]["formula_compiler"], ">=2.0.0")
                 self.assertFalse(data["target_required"])
                 self.assertTrue(data["vars"][url_var]["required"])
                 self.assertEqual(set(data["vars"]) - {url_var}, optional_vars)
@@ -4089,8 +4197,10 @@ class FormulaAssetTests(unittest.TestCase):
 formula = "github-issue-fix"
 extends = ["github-issue-fix-base"]
 version = 1
-contract = "graph.v2"
 target_required = false
+
+[requires]
+formula_compiler = ">=2.0.0"
 
 [catalog]
 name = "github-issue-fix"
@@ -4110,8 +4220,10 @@ description = "Override sink that preserves the base issue-fix protocol."
 formula = "github-issue-triage"
 extends = ["github-issue-triage-base"]
 version = 1
-contract = "graph.v2"
 target_required = false
+
+[requires]
+formula_compiler = ">=2.0.0"
 
 [catalog]
 name = "github-issue-triage"

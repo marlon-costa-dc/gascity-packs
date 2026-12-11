@@ -89,6 +89,50 @@ its continuation group or root differs from the bead just closed; never drain
 or ask for confirmation after a successful claim. Execute claimed teardown
 work even after earlier failure.
 
+## Bead Errors
+
+Run bead commands as `gc bd ...`, never plain `bd`, whatever your working
+directory. The session's `GC_CITY_PATH` selects the city; `gc bd` then routes a
+command on an explicit bead id, such as `CLAIMED_BEAD_ID`, to the store that
+holds it, including graph steps a rig or worktree `bd` cannot see. Do not `cd`
+elsewhere or pass another city or rig to work around an error.
+
+`gc gc claim` already retries internally; never re-run a failed claim. Sort a
+failing `gc bd` command into one class:
+
+- Non-clearing (bead not found, city or store not found, permission refused):
+  do not retry. Fail-close with `gc.failure_class=hard`.
+- Transient (store unreachable, circuit breaker open, timeout, lock
+  contention, connection reset): retry the same command at most twice, a few
+  seconds apart. If it still fails, fail-close with
+  `gc.failure_class=transient` so the controller re-dispatches it within the
+  formula's attempt limit.
+
+Never loop on an error, start a background retry loop, or schedule a wakeup to
+try again.
+
+Fail-close: if you hold `CLAIMED_BEAD_ID` and can still update it, set
+`gc.outcome=fail`, that `gc.failure_class`, and `gc.failure_reason` naming the
+command and error; close it, then go to Continue as after any close.
+
+If `gc gc claim` failed, or `CLAIMED_BEAD_ID` cannot be updated or closed,
+report the exact command and its error once and stop. Do not drain: the claim
+may hold an assignment the controller must see.
+
+## Continue
+
+After close, inspect `CLAIMED_CONTINUATION_GROUP` before another claim:
+
+- An empty continuation group is a hard session boundary. Run
+  `gc runtime drain-ack` and exit so unrelated work starts with clean context.
+- For a non-empty group, run `gc gc claim` again unless the result contract
+  requires final drain. On `action=drain`, exit.
+
+Every successful claim result is authoritative. Execute it immediately even if
+its continuation group or root differs from the bead just closed; never drain
+or ask for confirmation after a successful claim. Execute claimed teardown
+work even after earlier failure.
+
 For explicit drain:
 
 ```bash
@@ -96,6 +140,15 @@ gc runtime drain-ack
 ```
 
 Then exit. Never claim "drained" without acknowledgement.
+
+## CI Reruns
+
+When CI fails, rerun the failed jobs only: `gh run rerun <run-id> --failed`,
+or `--job <job-id>` for one failed job. Never re-run all jobs: no
+`gh run rerun <run-id>` without `--failed`, no `POST .../actions/runs/<id>/rerun`.
+Never cancel a progressing run to rerun it, and never push an empty commit
+to retrigger CI. When the failure is infrastructure that is still down, report
+it and wait instead of rerunning. Your city may add rules for its own CI.
 
 ## Invariants
 

@@ -8,6 +8,7 @@ helpers actually consumed by ``slack_chat_bind`` and
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import pathlib
@@ -169,9 +170,44 @@ def _request(method: str, url: str, body: dict[str, Any] | None = None,
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             raw = resp.read()
     except urllib.error.HTTPError as exc:
-        detail = exc.read().decode("utf-8", errors="replace")
+        # Reading the error body is another socket read and fails the same ways
+        # the main one does. An exception raised inside an except clause is not
+        # offered to this statement's remaining clauses, so it would leave the
+        # function uncaught -- the defect the clauses below exist to close,
+        # reintroduced one level in. The status line is already in hand, so a
+        # body that cannot be read costs the body and nothing else.
+        try:
+            detail = exc.read().decode("utf-8", errors="replace")
+        except (OSError, http.client.HTTPException) as body_exc:
+            detail = f"<{exc.reason}; error body unreadable: {body_exc}>"
         raise GCAPIError(f"{method} {url} -> {exc.code}: {detail}") from exc
     except urllib.error.URLError as exc:
+        raise GCAPIError(f"{method} {url} failed: {exc}") from exc
+    except TimeoutError as exc:
+        # A *wedged* gc — headers sent, body stalled — surfaces here as a
+        # bare TimeoutError out of resp.read(), not as a URLError, so
+        # callers whose degrade guards catch GCAPIError (best-effort
+        # lookups like find_latest_inbound_thread_for_session) would crash
+        # on the one outage shape they exist to survive. socket.timeout is
+        # an alias of TimeoutError on the Python versions this pack runs.
+        raise GCAPIError(f"{method} {url} timed out after {timeout}s") from exc
+    except http.client.HTTPException as exc:
+        # A peer that answers but breaks the protocol: a body shorter than its
+        # own Content-Length (IncompleteRead), a malformed status line
+        # (BadStatusLine). http.client.HTTPException descends from Exception,
+        # NOT from OSError, so the clause below does not reach it, and urllib
+        # only converts failures raised while SENDING the request. Without this
+        # clause both escape exactly as the bare TimeoutError above did.
+        raise GCAPIError(
+            f"{method} {url} failed: {type(exc).__name__}: {exc}") from exc
+    except OSError as exc:
+        # The stall's siblings: a gc that dies mid-response sends an RST and
+        # resp.read() raises ConnectionResetError, which is neither a
+        # URLError nor a TimeoutError and so escapes both arms above. Keep
+        # every transport failure in the one currency best-effort callers
+        # degrade on. This arm must stay last: URLError and TimeoutError are
+        # both OSError subclasses and would otherwise be swallowed here,
+        # losing their more specific messages.
         raise GCAPIError(f"{method} {url} failed: {exc}") from exc
     if not raw:
         return {}
@@ -352,47 +388,110 @@ def current_session_id() -> str:
 
 # --- inbound-event lookup -------------------------------------------------
 
+# Windows tried in order when scanning for a session's latest inbound.
+# The events endpoint returns oldest-first with no descending order, and
+# `limit` keeps the OLDEST slice of the window — so a wide window on a
+# busy city truncates away exactly the newest events we want. Starting
+# narrow makes each scan a newest-slice view: the common case (reply
+# soon after an inbound) resolves in the first cheap query, and the
+# wider fallbacks cover sessions whose latest inbound predates the
+# narrow window (e.g. an agent idle overnight) without paying the
+# truncation risk up front.
+_INBOUND_SCAN_WINDOWS = ("10m", "2h", "48h")
+
+
 def find_latest_inbound_for_session(session_id: str) -> dict[str, Any] | None:
     """Find the most recent extmsg.inbound event targeting session_id.
 
-    Queries the gc events stream (HTTP, not SSE — single shot snapshot).
-    Returns the parsed event dict, or None if no match found.
+    Queries the gc events stream (HTTP, not SSE — single shot snapshot)
+    over escalating `since` windows (see _INBOUND_SCAN_WINDOWS).
+    Returns the parsed event dict, or None if no window matched.
 
-    Uses `since=2h` to bound the query window: the endpoint returns
-    events oldest-first by default, so on busy cities (event log >700k
-    seqs) `limit=50` would return only ancient history and a recent
-    extmsg.inbound at the tail would never appear in the response.
-    The time bound is the primary filter; limit=500 is a defensive cap.
-    Without this, `gc slack reply-current --thread-current` bails with
-    'no inbound event...' and the agent falls back to a non-threaded
-    publish-to-channel.
+    Without the time bound, `gc slack reply-current --thread-current`
+    bails with 'no inbound event...' on busy cities (oldest-first +
+    limit returns only ancient history) and the agent falls back to a
+    non-threaded publish-to-channel. limit=500 is a defensive cap; when
+    the server reports more matching events than it returned
+    (total > items), the scan was incomplete and a warning is emitted
+    so truncation is never silent.
     """
-    url = f"{gc_api_base()}/v0/city/{gc_city_name()}/events?type=extmsg.inbound&since=2h&limit=500"
-    raw = _request("GET", url, csrf=False).get("items", [])
-    matches = [e for e in raw if (e.get("payload") or {}).get("target_session") == session_id]
-    if not matches:
-        return None
-    return matches[-1]  # events are in chronological order
+    for window in _INBOUND_SCAN_WINDOWS:
+        url = (
+            f"{gc_api_base()}/v0/city/{gc_city_name()}/events"
+            f"?type=extmsg.inbound&since={window}&limit=500"
+        )
+        res = _request("GET", url, csrf=False)
+        raw = res.get("items", [])
+        total = res.get("total", len(raw))
+        if total > len(raw):
+            print(
+                f"warning: inbound event scan ({window} window) truncated to "
+                f"{len(raw)}/{total} oldest events; the latest inbound may be missed",
+                file=sys.stderr,
+            )
+        matches = [e for e in raw if (e.get("payload") or {}).get("target_session") == session_id]
+        if matches:
+            return matches[-1]  # events are in chronological order
+    return None
 
 
 def find_latest_inbound_message_id_for_session(
     session_id: str,
 ) -> tuple[str, dict[str, str]] | None:
-    """Find the latest inbound transcript entry routed to this session.
+    """Find the latest inbound in the conversation this session last heard from.
 
     Returns (provider_message_id, conversation_dict) on hit, or None if no
-    inbound has reached this session yet.
+    inbound has reached this session yet. Thin wrapper over
+    find_latest_inbound_thread_for_session for callers that only need the
+    message id (react anchoring, which attaches to a specific message and
+    so wants the inbound's own ts rather than its thread root). Inherits
+    that function's anchor caveat.
+    """
+    match = find_latest_inbound_thread_for_session(session_id)
+    if match is None:
+        return None
+    mid, _thread_root, conv = match
+    return mid, conv
+
+
+def find_latest_inbound_thread_for_session(
+    session_id: str,
+) -> tuple[str, str, dict[str, str]] | None:
+    """Find the latest inbound in the conversation this session last heard from.
+
+    Returns (provider_message_id, thread_root, conversation_dict) on hit,
+    or None if no inbound has reached this session yet. thread_root is the
+    entry's ReplyToMessageID — the Slack thread_ts the adapter stamps on a
+    thread-reply inbound — or "" when the inbound was a plain channel/DM
+    message (gp-i62).
 
     The lookup chain:
       1. Find the latest extmsg.inbound event targeting this session.
       2. Read its conversation_id from the event payload.
-      3. Query the transcript for that conversation, find the latest entry
-         whose Kind=="inbound", and return its ProviderMessageID.
+      3. Query the transcript for that conversation newest-first
+         (order=desc, gascity#3128), take the first entry whose
+         Kind=="inbound", and return its ProviderMessageID +
+         ReplyToMessageID.
 
-    Two queries (event + transcript) because the inbound event payload
-    intentionally does NOT carry message_id — that field lives in the
-    transcript and is the canonical source. See engdocs/architecture/
-    api-control-plane.md for the typed-wire rationale.
+    Anchor caveat, deliberate: step 3 resolves the newest inbound of the
+    *conversation*, which is not necessarily the message that woke this
+    session. Every message in a bound room routes to the bound session and
+    is transcribed, so in a busy shared channel a threaded message that
+    lands between the one being answered and the reply becomes the anchor,
+    and the reply joins that newer thread. Binding the pick to a single
+    message would need an identity the wire does not carry: the
+    extmsg.inbound payload is {provider, conversation_id, actor,
+    target_session, target_agent} with no message id — that field lives in
+    the transcript, the canonical source (see engdocs/architecture/
+    api-control-plane.md for the typed-wire rationale), which is why this
+    is two queries — and nothing hands the command the inbound it is
+    answering. Callers that must anchor exactly pass an explicit ts;
+    reply-current exposes that as --reply-to and documents the limitation
+    in commands/reply-current/help.md.
+
+    The transcript query MUST be newest-first: the endpoint's oldest-first
+    default with a bounded limit hides the most recent inbound on busy
+    conversations, threading the reply under a stale message.
     """
     event = find_latest_inbound_for_session(session_id)
     if event is None:
@@ -408,7 +507,10 @@ def find_latest_inbound_message_id_for_session(
     # primary use case; fall through to dm if no rows come back.
     items: list[dict[str, Any]] = []
     for kind in ("room", "dm"):
-        qs = f"scope_id={gc_city_name()}&provider={provider}&conversation_id={conv_id}&kind={kind}"
+        qs = (
+            f"scope_id={gc_city_name()}&provider={provider}"
+            f"&conversation_id={conv_id}&kind={kind}&order=desc&limit=500"
+        )
         if workspace:
             qs += f"&account_id={workspace}"
         try:
@@ -418,12 +520,16 @@ def find_latest_inbound_message_id_for_session(
         items = res.get("items") or []
         if items:
             break
-    for entry in reversed(items):
+    # items are newest-first (order=desc): the first inbound is the latest.
+    for entry in items:
         if (entry.get("Kind") or entry.get("kind")) == "inbound":
             mid = (entry.get("ProviderMessageID") or entry.get("provider_message_id") or "").strip()
             if mid:
+                thread_root = (
+                    entry.get("ReplyToMessageID") or entry.get("reply_to_message_id") or ""
+                ).strip()
                 conv = entry.get("Conversation") or entry.get("conversation") or {}
-                return mid, {
+                return mid, thread_root, {
                     "scope_id": conv.get("ScopeID") or conv.get("scope_id") or gc_city_name(),
                     "provider": conv.get("Provider") or conv.get("provider") or provider,
                     "account_id": conv.get("AccountID") or conv.get("account_id") or workspace,

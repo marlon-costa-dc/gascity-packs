@@ -70,9 +70,19 @@ curl -s https://<your-tailnet>.ts.net/healthz
    **OAuth & Permissions** →
    - Bot Token Scopes — add:
      - `chat:write` (post messages)
-     - `im:history` (read DM history for inbound replies)
+     - `im:history` (read DM history for inbound replies **and** to verify
+       outbound ones — see below)
      - `im:read` (open DM channel)
      - `users:read` (resolve display names — optional but useful)
+
+     A history scope is required for every conversation kind you bind, not
+     just DMs: `/publish` confirms each post by reading it back, so a token
+     without history for a bound channel reports every publish as
+     `Delivered:false` / `readback_auth` even though the message is visible in
+     Slack. Add `channels:history` (public channels), `groups:history`
+     (private channels) and `mpim:history` (group DMs) when you bind rooms.
+     `slack-full/schema/apps.schema.json` is the authoritative list for
+     manifest-driven installs.
    - Click **Install to Workspace** at the top, approve.
    - Copy the **Bot User OAuth Token** (`xoxb-...`) — you need it.
 
@@ -159,7 +169,7 @@ Run the adapter (replace `<gascity-repo>` with your local checkout
 path):
 
 ```bash
-cd <gascity-repo>/examples/slack-pack/adapter
+cd <gascity-packs-repo>/slack-full/adapter
 ./run.sh
 ```
 
@@ -213,7 +223,7 @@ curl -sS -X POST "${GC_API_BASE_URL:-http://127.0.0.1:8372}/v0/city/${CITY_NAME}
 
 Replace `D0XXXXXXXXX` with your DM channel ID from Step 3. For
 multi-session rooms with peer fanout, see `gc slack bind-room` in the
-slack-pack README instead.
+slack-full README instead.
 
 ## Step 6 — Wire env vars for any consumer pack scripts
 
@@ -270,7 +280,7 @@ After=network-online.target
 [Service]
 Type=simple
 EnvironmentFile=-${XDG_CONFIG_HOME:-$HOME/.config}/gc-slack-adapter/env
-ExecStart=<gascity-repo>/examples/slack-pack/adapter/run.sh
+ExecStart=<gascity-packs-repo>/slack-full/adapter/run.sh
 Restart=on-failure
 RestartSec=5
 
@@ -283,7 +293,7 @@ journalctl --user -u gc-slack-adapter -f
 ```
 
 If you'd rather have the gc supervisor manage the adapter (Phase A
-`proxy_process`), follow the cutover sequence in the slack-pack README
+`proxy_process`), follow the cutover sequence in the slack-full README
 instead — that path eliminates the standalone systemd unit and lets
 gc reverse-proxy `/publish` over a UDS while the public Slack
 endpoint stays bound to TCP `:8765`.

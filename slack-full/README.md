@@ -7,7 +7,7 @@ the same primitives can be ported one at a time.
 
 This pack lives at `slack-full/` in the
 [`gastownhall/gascity-packs`](https://github.com/gastownhall/gascity-packs)
-catalog. A city opts in by path-importing its `pack.toml` (see
+catalog. A city opts in by importing it from that repository (see
 "Install" below).
 
 ## Tiering
@@ -57,7 +57,9 @@ for the full rationale.
 Implemented:
 
 - [x] `gc slack bind-dm` — bind a Slack DM channel to one named session
-- [x] `gc slack bind-room` — bind a room to multiple sessions; flags
+- [x] `gc slack bind-room` — bind a room to multiple sessions; requires
+      exactly one of `--binding-owner SESSION` / `--group-only` to
+      declare the room's binding shape; further flags
       `--enable-peer-fanout`, `--allow-untargeted-publication`,
       `--max-peer-triggered-publishes`, `--max-total-peer-deliveries`,
       `--default-handle`, `--handle HANDLE=SESSION` (creates a
@@ -65,7 +67,9 @@ Implemented:
 - [x] `gc slack reply-current` — reply to the latest Slack event in the
       current session, by default through gc's `/extmsg/outbound` so
       transcript recording + peer fanout fire (`--via adapter` keeps the
-      old direct-to-adapter path for diagnostics)
+      old direct-to-adapter path for diagnostics). A thread-reply
+      inbound is answered in its thread by default (`--no-thread`
+      forces a channel-level post)
 - [x] `gc slack publish` — publish to a session's saved binding (target
       session required, no event-scan fallback — fail-fast when the
       session has no active binding)
@@ -73,7 +77,11 @@ Implemented:
       ID (no session binding required; useful for one-shot ops posts)
 - [x] `gc slack status` — read-only diagnostics (adapters, bindings,
       recent traffic). `--session SID` for one-session detail,
-      `--since 5m` for a time window, `--json` for scripting.
+      `--since 5m` for a time window (default `168h`; `--since ''`
+      reads the full history), `--json` for scripting. Exits 0
+      when every section was read, 2 when any section could not be;
+      an unreadable section is marked `(UNREADABLE: <reason>)` rather
+      than being shown as empty, and the readable sections still print.
 - [x] `gc slack react` — add an emoji reaction to a Slack message
 - [x] `gc slack identity` — register/unregister a per-session
       `chat:write.customize` identity (display name + icon) so each
@@ -239,8 +247,25 @@ which bypasses `/publish` entirely and is unaffected by this guard.
 
 ## Install
 
+Import the pack into your city:
+
+```sh
+gc import add https://github.com/gastownhall/gascity-packs.git//slack-full
+```
+
+That writes the import and pins the release in `packs.lock`. The same import
+by hand in `pack.toml`, followed by `gc import install`:
+
 ```toml
-# city.toml
+[imports.slack-full]
+source = "https://github.com/gastownhall/gascity-packs.git//slack-full"
+```
+
+`gc pack registry show slack-full` prints the registry entry and its releases.
+To work on the pack from a local checkout, point `source` at the path
+instead:
+
+```toml
 [imports.slack-full]
 source = "/path/to/gascity-packs/slack-full"
 ```
@@ -295,13 +320,39 @@ reminder to the other bound sessions so they see what their peer just
 said.
 
 `--binding-owner SESSION` is what makes outbound publishes (and
-therefore `gc slack reply-current --via gc`) actually work. Without
-it, peer fanout still fires on inbound, but `/extmsg/outbound` has
-no `SessionBindingRecord` to resolve the conversation through and the
-publish is rejected. The owner must be one of the participants —
-prefer the session that "owns" the room from gc's perspective. Pass
-the gc session id (e.g. `gc-77139`) when alias resolution semantics
-matter; for stable named sessions, the alias works too.
+therefore `gc slack reply-current --via gc`) actually work: without a
+direct binding, `/extmsg/outbound` has no `SessionBindingRecord` to
+resolve the conversation through and the publish is rejected, even
+though peer fanout still fires on inbound. The owner must be one of
+the participants — prefer the session that "owns" the room from gc's
+perspective. Pass the gc session id (e.g. `gc-77139`) when alias
+resolution semantics matter; for stable named sessions, the alias
+works too.
+
+Every run must declare which of the two shapes it wants: pass
+`--binding-owner SESSION` for a room with an outbound publisher, or
+`--group-only` for a purely group-routed room. `--group-only` removes
+*every* active direct binding for the conversation — including ones
+created by other tooling — so that none can shadow the group route,
+and it prints each removed binding to stderr. Because that removal is
+destructive, it is never the default: a run with neither flag is
+rejected before any API call rather than quietly sweeping the room's
+publisher. Re-running `bind-room` on an owned room therefore has to
+name the owner again.
+
+### Threaded replies
+
+When a human replies inside a Slack thread, the text the session
+receives starts with a `[slack thread_ts=<root ts>]` line naming the
+thread root. After it comes the earlier thread context: the root
+message's text on every reply, even when a bot posted it (shown as
+`[bot <bot id>]: ...`), plus any human messages newer than the last
+reply this session already received. Other bot messages, and messages
+with no text (a file-only root, for example), are left out. If the adapter cannot fetch the thread from Slack, the
+marker line is followed by `Thread parent could not be fetched.`
+instead of the context. `gc slack reply-current` already answers in
+the thread; with `gc slack publish-to-channel`, pass the root ts as
+`--thread-ts`. Messages outside a thread arrive without the marker.
 
 ## Adapter as a proxy_process service
 
@@ -430,10 +481,21 @@ pkill -HUP gc-slack-adapter
 ```
 
 The other three registries — `IDENTITY_STORE_PATH`,
-`HANDLE_ALIAS_STORE_PATH`, and the thread-session store — are written
-in-process by the adapter itself (via `/identity`, `/handle-alias`,
-and the launcher), not by the CLI, so they do not participate in
-SIGHUP reload.
+`HANDLE_ALIAS_STORE_PATH`, and the thread-session store — are
+**adapter-owned**: written in-process by the adapter itself (via
+`/identity`, `/handle-alias`, and the launcher), not by the CLI, so
+they do not participate in SIGHUP reload. Do not hand-edit them while
+the adapter is running — it rewrites them from its in-memory state at
+will, so manual edits are silently overwritten. The five files in the
+table above are the operator-editable surface; everything else under
+the store paths belongs to the adapter.
+
+`apps.json` is the one file written from **both** sides (the CLI's
+`import-app` and the adapter's OAuth callback). The adapter
+generation-stamps its reload snapshots so a SIGHUP racing an OAuth
+callback re-stages instead of rolling the in-memory view back to the
+pre-callback state; if the log shows `apps registry commit skipped`,
+re-send the SIGHUP.
 
 **Consumer-specific** (referenced by deployment scripts and prompts in
 sibling tooling, not by the adapter binary): variables consumed by
@@ -463,10 +525,17 @@ GC_CITY_NAME=<your-city-name>
 ### Cutover sequence
 
 ```
-# 1. Build the adapter binary in place (source colocated with the pack)
+# 1. Build the adapter binary in place (source colocated with the pack).
+#    Optional: the [[service]] command is adapter/run.sh, which rebuilds
+#    gc-slack-adapter itself when the binary is missing (e.g. after
+#    `gc import install` re-materialized the pack cache git-only).
 ( cd slack-full/adapter && go build -o gc-slack-adapter )
 
-# 2. Source the secrets so the supervisor inherits them
+# 2. Source the secrets so the supervisor inherits them.
+#    Optional: run.sh sources this same file itself at service start
+#    (override the path with GC_SLACK_ADAPTER_ENV — if you set it, the
+#    file must exist: run.sh refuses to start on ambient credentials
+#    rather than post to whatever workspace is in the environment).
 set -a; source "${XDG_CONFIG_HOME:-$HOME/.config}/gc-slack-adapter/env"; set +a
 
 # 3. Stop any manually-managed adapter that may still be running
@@ -478,7 +547,12 @@ gc reload   # or: gc supervisor reload
 # 5. Verify the service is ready
 gc service list                            # expect: slack proxy_process ready
 curl --unix-socket "$(gc service show slack --json | jq -r .socket)" \
-     http://x/healthz                      # expect: 200 ok
+     http://x/healthz                      # expect: 200, first line "ok",
+                                           # then dispatch_dropped_total=N
+                                           # (inbound events dropped because
+                                           # the dispatch pool was saturated;
+                                           # a growing N means raise
+                                           # SLACK_DISPATCH_CONCURRENCY)
 
 # 6. Verify outbound publish through gc (replace the placeholders).
 #    GC_API_BASE_URL defaults to http://127.0.0.1:8372 on a single-host
