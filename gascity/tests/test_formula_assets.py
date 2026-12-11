@@ -811,6 +811,25 @@ class FormulaAssetTests(unittest.TestCase):
             with self.subTest(agent=agent_name):
                 self.assertEqual(prompt.read_text(encoding="utf-8"), f"{include}\n")
 
+    def test_role_worker_pr_handoff_defers_to_bead_contract(self) -> None:
+        root = pathlib.Path(__file__).resolve().parents[1]
+        text = (root / "template-fragments" / "gc-role-worker.template.md").read_text(encoding="utf-8")
+        close = text[text.index("## Close") : text.index("## Continue")]
+
+        for required in (
+            "Never merge a pull request yourself unless the bead explicitly",
+            "canonical PR URL",
+            "PR or publish metadata the bead's result contract requests",
+            "If the bead or its formula names a handoff",
+            "never invent a recipient",
+            "do not claim a handoff",
+            "`gc.outcome=fail`",
+            "`gc.failure_class=pr_handoff_failed`",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, close)
+
+        # The fragment is shared by every graph.v2 worker in gascity and the
     def test_role_worker_reruns_failed_ci_jobs_only(self) -> None:
         # Failed jobs only, no full rerun, no cancel-and-rerun.
         root = pathlib.Path(__file__).resolve().parents[1]

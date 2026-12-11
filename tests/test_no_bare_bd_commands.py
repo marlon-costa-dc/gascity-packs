@@ -8,6 +8,7 @@ import subprocess
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+RELEASE_LINE_PACKS = {"gastown", "gascity"}
 THIS_FILE = Path(__file__).resolve()
 
 BD_SUBCOMMANDS = (
@@ -131,9 +132,6 @@ BD_SUBCOMMANDS = (
 BD_SUBCOMMAND_PATTERN = "|".join(re.escape(command) for command in BD_SUBCOMMANDS)
 BARE_BD_COMMAND = re.compile(rf"\bbd[ \t]+(?:{BD_SUBCOMMAND_PATTERN})\b")
 BARE_BD_LEADING_FLAG = re.compile(r"\bbd[ \t]+-{1,2}[A-Za-z]")
-# `bd "$@"` / `bd $*` forward a caller's argv straight to bd (the gastown
-# review check scripts' bd_json helper did this), so the positional forms
-# count as dynamic commands too.
 BARE_BD_DYNAMIC_COMMAND = re.compile(r'''\bbd[ \t]+(?:["']?\$\{?[A-Za-z_@*]|\$\()''')
 MULTILINE_BARE_BD_COMMAND = re.compile(
     rf"\bbd[ \t]*\r?\n[ \t]*(?:{BD_SUBCOMMAND_PATTERN})\b"
@@ -183,7 +181,14 @@ def tracked_files() -> list[Path]:
         check=True,
         capture_output=True,
     )
-    return [REPO_ROOT / path for path in result.stdout.decode().split("\0") if path]
+    # Release-line scope: this branch ships the gastown and gascity packs (the
+    # pair gc embeds). The other packs stay at their 0.1.11-era content and are
+    # guarded on main, where they are released from.
+    return [
+        REPO_ROOT / path
+        for path in result.stdout.decode().split("\0")
+        if path and path.split("/", 1)[0] in RELEASE_LINE_PACKS
+    ]
 
 
 def python_argv_violations(path: Path, text: str) -> list[str]:

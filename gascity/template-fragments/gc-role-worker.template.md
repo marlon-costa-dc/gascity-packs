@@ -75,6 +75,20 @@ reason; never invent a recipient. If that send fails, do not claim a handoff
 and do not idle: record the failure contract (default `gc.outcome=fail`,
 `gc.failure_class=pr_handoff_failed`, PR URL in the reason) and close.
 
+## Continue
+
+After close, inspect `CLAIMED_CONTINUATION_GROUP` before another claim:
+
+- An empty continuation group is a hard session boundary. Run
+  `gc runtime drain-ack` and exit so unrelated work starts with clean context.
+- For a non-empty group, run `gc gc claim` again unless the result contract
+  requires final drain. On `action=drain`, exit.
+
+Every successful claim result is authoritative. Execute it immediately even if
+its continuation group or root differs from the bead just closed; never drain
+or ask for confirmation after a successful claim. Execute claimed teardown
+work even after earlier failure.
+
 ## Bead Errors
 
 Run bead commands as `gc bd ...`, never plain `bd`, whatever your working
