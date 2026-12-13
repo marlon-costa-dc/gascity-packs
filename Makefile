@@ -14,7 +14,13 @@ ifneq ($(strip $(PACK_DESCRIPTION)),)
 STAMP_PACK_DESCRIPTION := --pack-description "$(PACK_DESCRIPTION)"
 endif
 
-.PHONY: registry-help registry-format-validate registry-validate registry-validate-all registry-publish registry-withdraw
+.PHONY: setup registry-help registry-format-validate registry-validate registry-validate-all registry-publish registry-withdraw
+
+## setup: prepare a checkout for work; the wip lifecycle runs it when a lane starts.
+# Nothing to install here: the packs are data, the Go embed resolves through go.mod,
+# and the registry scripts run with the host Python. Idempotent by construction.
+setup:
+	go mod download
 
 registry-help:
 	@printf '%s\n' 'Registry targets:'
