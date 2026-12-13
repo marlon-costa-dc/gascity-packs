@@ -51,8 +51,8 @@ without reopening it. A source anchor closed with any other outcome is not
 accepted: fail this step.
 
 On success, hand off `<source-anchor-id>` with one `gc bd update
-<source-anchor-id>` that sets `status=in_progress`, keeps its existing
-non-empty assignee (fail this step if it has none; never invent one), and sets metadata `gc.outcome=implemented`,
+<source-anchor-id>` that sets `status=in_progress`, keeps its existing assignee when it has one (never clear it
+and never invent one; an anchor without an assignee is handed off as is), and sets metadata `gc.outcome=implemented`,
 `gc.implementation.commit=<verified sha>`,
 `gc.implementation.branch=<branch checked out in work_dir, never empty; fail
 this step when work_dir is detached>`, `gc.implementation.summary_path=<path>` and

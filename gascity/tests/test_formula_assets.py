@@ -3877,7 +3877,8 @@ class FormulaAssetTests(unittest.TestCase):
                     "never empty; fail this step when work_dir is detached",
                     "gc.implementation.summary_path",
                     "gc.closure_owner=ai-hub-wip-close-bead",
-                    "existing non-empty assignee",
+                    "existing assignee when it has one",
+                    "an anchor without an assignee is handed off as is",
                     "never invent one",
                 ):
                     self.assertIn(fragment, text)
@@ -3923,8 +3924,9 @@ class FormulaAssetTests(unittest.TestCase):
                 self.assertIn("gc.closure_owner=ai-hub-wip-close-bead", text, asset)
                 self.assertRegex(text, r"(read|Read) (the source anchor |it )?back", asset)
                 self.assertIn("status` is not `closed`", text, asset)
-                self.assertIn("keeps its existing non-empty assignee", text, asset)
+                self.assertIn("keeps its existing assignee when it has one", text, asset)
                 self.assertIn("never invent one", text, asset)
+                self.assertNotIn("fail this step if it has none", text, asset)
                 self.assertIn("already shows `gc.outcome=implemented` with the same verified commit", text, asset)
                 self.assertIn("already `status=closed` with `gc.outcome=pass`", text, asset)
                 self.assertIn("closed with any other outcome is not accepted", text, asset)

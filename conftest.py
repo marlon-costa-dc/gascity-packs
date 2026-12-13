@@ -19,7 +19,6 @@ import pytest
 DERIVED_PACK_CONTRACT_TESTS = {
     "gascity/tests/test_derived_pack_compatibility.py::DerivedPackCompatibilityTests::test_agent_prompts_use_public_claim_protocol_without_overrides",
     "gascity/tests/test_formula_assets.py::FormulaAssetTests::test_superpowers_finalizer_materializes_canonical_build_summary",
-    "gascity/tests/test_formula_assets.py::FormulaAssetTests::test_pack_close_source_anchor_overrides_read_root_stamped_anchor",
     "gascity/tests/test_formula_assets.py::FormulaAssetTests::test_superpowers_code_review_loop_has_single_verdict_owner",
     "gascity/tests/test_formula_assets.py::FormulaAssetTests::test_superpowers_brainstorming_expansion_preserves_stock_loops",
 }
