@@ -409,8 +409,9 @@ def test_supported_pack_nightly_workflow_uses_manifold_shape_and_pack_matrix() -
     assert "model-smoke)" in workflow
     assert "superpowers|compound-engineering|gstack|bmad)" in workflow
     assert "max-parallel: 2" in workflow
-    assert "runs-on: blacksmith-2vcpu-ubuntu-2404" in workflow
-    assert "runs-on: blacksmith-32vcpu-ubuntu-2404" in workflow
+    assert "github.repository == 'gastownhall/gascity-packs'" in workflow
+    assert "'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-24.04'" in workflow
+    assert "'blacksmith-32vcpu-ubuntu-2404' || 'ubuntu-24.04'" in workflow
     assert "GATE_TIMEOUT: ${{ github.event.inputs.timeout || matrix.gate_timeout }}" in workflow
     assert '--timeout "$GATE_TIMEOUT"' in workflow
     assert 'DOLT_VERSION: "2.6.0"' in workflow
