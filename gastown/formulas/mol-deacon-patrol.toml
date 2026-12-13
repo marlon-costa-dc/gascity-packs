@@ -567,7 +567,11 @@ is already assigned — the new session resumes from context.
 ```bash
 gc mail inbox
 ```
-Handle any urgent messages that arrived during patrol. Archive the rest.
+Handle any urgent messages that arrived during patrol now, and archive each one
+once it is resolved or represented by durable tracked work. Leave the rest
+unread for the next cycle's `check-inbox` step — `gc mail peek <id>` shows one
+in full without marking it read. Archiving them here, unhandled, would bury
+them.
 
 **3. Resolve current wisp, pour next iteration, then burn this wisp (one script):**
 
