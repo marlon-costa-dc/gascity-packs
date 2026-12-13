@@ -18,7 +18,8 @@ step.
 
 On success, hand off the source anchor to `status=in_progress` with one `gc bd update
 <source-anchor-id> --status in_progress --set-metadata k=v ...` that keeps its
-existing non-empty assignee (fail this step if it has none; never invent one)
+existing assignee when it has one (never clear it
+and never invent one; an anchor without an assignee is handed off as is)
 and sets metadata `gc.outcome=implemented`, `gc.implementation.commit=<verified
 sha>`, `gc.implementation.branch=<branch checked out in work_dir, never empty; fail
 this step when work_dir is detached>`,

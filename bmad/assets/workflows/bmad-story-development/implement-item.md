@@ -14,8 +14,8 @@ the shared-drain member in `gc.drain_member_id`.
 
 On success, hand off the source anchor `<source-anchor-id>` with one
 `gc bd update <source-anchor-id> --status in_progress --set-metadata k=v ...`
-that keeps its existing non-empty assignee (fail this step if it has none;
-never invent one) and sets metadata `gc.outcome=implemented`,
+that keeps its existing assignee when it has one (never clear it
+and never invent one; an anchor without an assignee is handed off as is) and sets metadata `gc.outcome=implemented`,
 `gc.implementation.commit=<verified sha>`,
 `gc.implementation.branch=<branch checked out in the worktree>`,
 `gc.implementation.summary_path=<path>` and
