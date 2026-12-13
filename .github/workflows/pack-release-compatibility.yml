@@ -17,8 +17,6 @@ on:
       - tests/test_pack_release_compat.py
       - .github/workflows/pack-release-compatibility.yml
       - "*/pack.toml"
-  schedule:
-    - cron: "23 8 * * *"
   workflow_dispatch:
     inputs:
       gascity_ref:
