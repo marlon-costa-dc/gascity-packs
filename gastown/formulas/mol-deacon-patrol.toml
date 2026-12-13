@@ -599,7 +599,7 @@ if [ -z "${GC_AGENT:-}" ]; then
   gc runtime drain-ack
   exit 1
 fi
-CURRENT_WISP=${GC_BEAD_ID:-}
+CURRENT_WISP=${GC_BEAD_ID:-${GC_TRIGGER_WORK_BEAD_ID:-}}
 if [ -z "$CURRENT_WISP" ]; then
   CURRENT_WISP=$(gc bd list --assignee="${GC_AGENT:?}" --status=open,in_progress --type=molecule --include-infra --limit=0 --json | jq -r '[.[] | select(.title == "mol-deacon-patrol" and .ephemeral == true)] | sort_by(.created_at, .id) | last | .id // empty')
 fi
