@@ -144,7 +144,7 @@ METHODOLOGY_STAGE_CONTRACTS = {
         "vars": {"context_path", "plan_path", "decomposition_path"},
     },
     "implementation-base": {
-        "steps": ["prepare-worktree", "implement", "close-source-anchor"],
+        "steps": ["prepare-worktree", "implement", "handoff-source-anchor"],
         "target_required": True,
         "vars": {"context_path", "implementation_target", "summary_path"},
     },
@@ -2581,7 +2581,7 @@ class FormulaAssetTests(unittest.TestCase):
                             "verify-test-passes",
                             "task-review",
                             "record-item-result",
-                            "close-source-anchor",
+                            "handoff-source-anchor",
                         },
                     )
                     self.assertEqual(
@@ -2595,13 +2595,13 @@ class FormulaAssetTests(unittest.TestCase):
                             "verify-test-passes": ["implement-change"],
                             "task-review": ["verify-test-passes"],
                             "record-item-result": ["task-review"],
-                            "close-source-anchor": ["record-item-result"],
+                            "handoff-source-anchor": ["record-item-result"],
                         },
                     )
                 else:
                     self.assertEqual(
                         [step["id"] for step in resolved_item["steps"]],
-                        ["prepare-worktree", "implement", "close-source-anchor"],
+                        ["prepare-worktree", "implement", "handoff-source-anchor"],
                     )
                 self.assertTrue(any(step["id"] == "implement" for step in item_formula["steps"]))
                 text = effective_formula_text_from_dirs(
@@ -2658,7 +2658,7 @@ class FormulaAssetTests(unittest.TestCase):
                             "verify-test-passes",
                             "task-review",
                             "record-item-result",
-                            "close-source-anchor",
+                            "handoff-source-anchor",
                         },
                     )
                     self.assertEqual(
@@ -2671,7 +2671,7 @@ class FormulaAssetTests(unittest.TestCase):
                             "verify-test-passes": ["implement-change"],
                             "task-review": ["verify-test-passes"],
                             "record-item-result": ["task-review"],
-                            "close-source-anchor": ["record-item-result"],
+                            "handoff-source-anchor": ["record-item-result"],
                         },
                     )
                 else:
@@ -3793,7 +3793,7 @@ class FormulaAssetTests(unittest.TestCase):
             with self.subTest(step="implement", fragment=fragment):
                 self.assertIn(fragment, implement)
 
-        close_source = node_description(root, steps["close-source-anchor"])
+        close_source = node_description(root, steps["handoff-source-anchor"])
         for fragment in (
             "gc.root_bead_id",
             "gc.source_anchor_id",
@@ -3802,18 +3802,17 @@ class FormulaAssetTests(unittest.TestCase):
             "gc.synthetic_kind=drain-unit-convoy",
             "gc.drain_member_id",
             "Read `work_dir` from the source anchor",
-            "close only `<source-anchor-id>`",
+            "Never close the source anchor",
+            "gc.outcome=implemented",
             "handle both an object and a",
             "`gc.work_dir` is the launcher rig",
             "points at a worktree without the",
             "gc bd show <source-anchor-id> --json",
-            "status=closed",
-            "gc.outcome=pass",
-            "if either check fails",
-            "anchor before closing this step",
-            "Do not close this step with pass while the source anchor remains open",
+            "gc.closure_owner=ai-hub-wip-close-bead",
+            "if any check fails",
+            "anchor before",
         ):
-            with self.subTest(step="close-source-anchor", fragment=fragment):
+            with self.subTest(step="handoff-source-anchor", fragment=fragment):
                 self.assertIn(fragment, close_source)
 
     def test_pack_close_source_anchor_overrides_read_root_stamped_anchor(self) -> None:
@@ -3825,18 +3824,175 @@ class FormulaAssetTests(unittest.TestCase):
             "superpowers-development",
         )
         steps = {step["id"]: step for step in resolved["steps"]}
-        close_source = node_description(pack_root, steps["close-source-anchor"])
+        close_source = node_description(pack_root, steps["handoff-source-anchor"])
         for fragment in (
             "gc.root_bead_id",
             "gc.source_anchor_id",
             "DO NOT re-derive",
             "FALLBACK — only if the root has NO `gc.source_anchor_id`",
+            "Never close the source anchor",
+            "gc.outcome=implemented",
+            "gc.closure_owner=ai-hub-wip-close-bead",
             "gc.synthetic_kind=drain-unit-convoy",
-            "gc.drain_member_id",
-            "close only the source anchor with `gc.outcome=pass`",
         ):
             with self.subTest(pack="superpowers", fragment=fragment):
                 self.assertIn(fragment, close_source)
+
+    def test_do_work_hands_off_source_anchor_without_closing(self) -> None:
+        gascity_root = pathlib.Path(__file__).resolve().parents[1]
+        assets = gascity_root / "assets" / "workflows"
+        for name in ("do-work", "implementation-base"):
+            with self.subTest(formula=name):
+                steps = [s["id"] for s in resolve_formula(gascity_root, name)["steps"]]
+                self.assertEqual(steps[-1], "handoff-source-anchor")
+                self.assertNotIn("close-source-anchor", steps)
+        handoff = " ".join((assets / "do-work" / "handoff-source-anchor.md").read_text(encoding="utf-8").split())
+        self.assertIn("gc.outcome=implemented", handoff)
+        self.assertIn("Never close the source anchor", handoff)
+        self.assertNotIn("close only `<source-anchor-id>` with `gc.outcome=pass`", handoff)
+        self.assertIn("gc.outcome=implemented", (assets / "implement" / "wait-for-drain.md").read_text(encoding="utf-8"))
+        self.assertIn("never merges", " ".join((assets / "implement" / "publish.md").read_text(encoding="utf-8").lower().split()))
+
+    def test_every_handoff_asset_states_the_full_handoff_contract(self) -> None:
+        repo_root = pathlib.Path(__file__).resolve().parents[2]
+        sentence = (
+            "Never close the source anchor. It closes only after its PR is merged and an "
+            "independent review verdict APPROVED is recorded, by the closure owner outside "
+            "this formula."
+        )
+        handoffs = {
+            "gascity do-work": "gascity/assets/workflows/do-work/handoff-source-anchor.md",
+            "gascity implementation-base": "gascity/assets/workflows/implementation-base/handoff-source-anchor.md",
+            "superpowers superpowers-development": "superpowers/assets/workflows/superpowers-development/handoff-source-anchor.md",
+        }
+        for name, rel in handoffs.items():
+            text = " ".join((repo_root / rel).read_text(encoding="utf-8").split())
+            with self.subTest(handoff=name):
+                self.assertIn(sentence, text)
+                for fragment in (
+                    "status=in_progress",
+                    "gc.outcome=implemented",
+                    "gc.implementation.commit",
+                    "gc.implementation.branch",
+                    "never empty; fail this step when work_dir is detached",
+                    "gc.implementation.summary_path",
+                    "gc.closure_owner=ai-hub-wip-close-bead",
+                    "existing non-empty assignee",
+                    "never invent one",
+                ):
+                    self.assertIn(fragment, text)
+                self.assertRegex(text, r"`status=closed` with `gc\.outcome=pass` \(a legacy run")
+                self.assertIn("any other outcome is not accepted", text)
+                self.assertRegex(text, r"without reopening it")
+                self.assertRegex(text, r"(read|Read) (the source anchor |it )?back")
+
+    def test_every_item_formula_hands_off_the_source_anchor(self) -> None:
+        """wait-for-drain needs every drained row's anchor handed off, so each item lane must stamp it."""
+        repo_root = pathlib.Path(__file__).resolve().parents[2]
+        gascity_formulas = repo_root / "gascity" / "formulas"
+
+        def defining_dir(formula_dirs: list[pathlib.Path], name: str) -> pathlib.Path:
+            for formula_dir in reversed(formula_dirs):
+                path = formula_dir / f"{name}.formula.toml"
+                if not path.exists():
+                    continue
+                data = tomllib.loads(path.read_text(encoding="utf-8"))
+                if any(step["id"] == "implement-item" for step in data.get("steps", [])):
+                    return formula_dir
+                for parent in data.get("extends", []):
+                    return defining_dir(formula_dirs, parent)
+            raise AssertionError(f"no implement-item definition for {name!r}")
+
+        checked = []
+        for path in sorted(repo_root.glob("*/formulas/*.formula.toml")):
+            if "vendor" in path.relative_to(repo_root).parts:
+                continue
+            formula_dirs = [gascity_formulas] if path.parent == gascity_formulas else [gascity_formulas, path.parent]
+            name = path.name.removesuffix(".formula.toml")
+            steps = {step["id"]: step for step in resolve_formula_from_dirs(formula_dirs, name).get("steps", [])}
+            if "implement-item" not in steps:
+                continue
+            checked.append(name)
+            with self.subTest(formula=name):
+                if "handoff-source-anchor" in steps:
+                    continue
+                description_file = steps["implement-item"]["description_file"]
+                asset = (defining_dir(formula_dirs, name) / description_file).resolve()
+                text = " ".join(asset.read_text(encoding="utf-8").split())
+                self.assertIn("gc.outcome=implemented", text, asset)
+                self.assertIn("gc.closure_owner=ai-hub-wip-close-bead", text, asset)
+                self.assertRegex(text, r"(read|Read) (the source anchor |it )?back", asset)
+                self.assertIn("status` is not `closed`", text, asset)
+                self.assertIn("keeps its existing non-empty assignee", text, asset)
+                self.assertIn("never invent one", text, asset)
+                self.assertIn("already shows `gc.outcome=implemented` with the same verified commit", text, asset)
+                self.assertIn("already `status=closed` with `gc.outcome=pass`", text, asset)
+                self.assertIn("closed with any other outcome is not accepted", text, asset)
+        for expected in (
+            "implementation-item-base",
+            "do-work-item",
+            "bmad-story-development-item",
+            "compound-work-item",
+            "gstack-work-item",
+            "superpowers-development-item",
+        ):
+            self.assertIn(expected, checked)
+
+    def test_drain_publish_and_summary_steps_accept_only_handed_off_anchors(self) -> None:
+        assets = pathlib.Path(__file__).resolve().parents[1] / "assets" / "workflows"
+
+        def flat(rel: str) -> str:
+            return " ".join((assets / rel).read_text(encoding="utf-8").split())
+
+        implemented = "`status=in_progress` with `gc.outcome=implemented`"
+        legacy = "`status=closed` with `gc.outcome=pass`"
+        wait = flat("implement/wait-for-drain.md")
+        self.assertIn(implemented, wait)
+        self.assertIn(legacy, wait)
+        self.assertIn("makes implement fail closed with that row id", wait)
+
+        publish = flat("implement/publish.md")
+        for fragment in (
+            "gc.publish.pr_url",
+            "gc.publish.branch",
+            "--set-metadata",
+            "never merge",
+            "Never close a source anchor here",
+            'gc mail send human -m "<body>"',
+        ):
+            with self.subTest(asset="publish", fragment=fragment):
+                self.assertIn(fragment, publish)
+        self.assertRegex(publish, r"After a push, stamp each implemented source anchor with the pushed branch")
+        self.assertNotIn("(body last)", publish)
+
+        for rel in (
+            "build-base/summarize-implementation.md",
+            "build-basic/finalize.md",
+            "build-basic-review/{target}.setup-build-basic-review.md",
+        ):
+            with self.subTest(asset=rel):
+                text = flat(rel)
+                self.assertIn(implemented, text)
+                self.assertIn(legacy, text)
+
+    def test_no_shipped_implement_item_closes_the_source_anchor(self) -> None:
+        repo_root = pathlib.Path(__file__).resolve().parents[2]
+        sentence = (
+            "Never close the source anchor. It closes only after its PR is merged and an "
+            "independent review verdict APPROVED is recorded, by the closure owner outside "
+            "this formula."
+        )
+        files = sorted(
+            f
+            for f in repo_root.glob("*/assets/workflows/**/implement-item.md")
+            if "vendor" not in f.relative_to(repo_root).parts
+        )
+        self.assertGreaterEqual(len(files), 6)
+        for f in files:
+            text = " ".join(f.read_text(encoding="utf-8").split())
+            with self.subTest(file=str(f.relative_to(repo_root))):
+                self.assertNotIn("close only the source anchor", text)
+                self.assertIn(sentence, text)
 
     def test_do_work_source_anchor_is_stamped_once_and_read_back(self) -> None:
         """prepare-worktree is the only resolver; later steps read its stamp.
@@ -3855,7 +4011,7 @@ class FormulaAssetTests(unittest.TestCase):
         steps = {step["id"]: step for step in do_work["steps"]}
         prepare = flat(node_description(gascity_root, steps["prepare-worktree"]))
         implement = flat(node_description(gascity_root, steps["implement"]))
-        close_source = flat(node_description(gascity_root, steps["close-source-anchor"]))
+        close_source = flat(node_description(gascity_root, steps["handoff-source-anchor"]))
 
         sp_formulas = [gascity_root / "formulas", repo_root / "superpowers" / "formulas"]
         sp_closes = {
@@ -3863,7 +4019,7 @@ class FormulaAssetTests(unittest.TestCase):
                 node_description(
                     repo_root / "superpowers",
                     {s["id"]: s for s in resolve_formula_from_dirs(sp_formulas, name)["steps"]}[
-                        "close-source-anchor"
+                        "handoff-source-anchor"
                     ],
                 )
             )
@@ -3883,7 +4039,7 @@ class FormulaAssetTests(unittest.TestCase):
             self.assertIn("If the root has `gc.source_anchor_id`", implement)
             self.assertIn("use exactly that id and do not re-derive it", implement)
         for name, text in {"do-work": close_source, **sp_closes}.items():
-            with self.subTest(path="stamped", step="close-source-anchor", formula=name):
+            with self.subTest(path="stamped", step="source-anchor-step", formula=name):
                 self.assertIn("read that root's `gc.source_anchor_id` metadata", text)
                 self.assertIn("DO NOT re-derive it", text)
         for rel in (
@@ -3915,7 +4071,7 @@ class FormulaAssetTests(unittest.TestCase):
                 self.assertIn("gc.synthetic_kind=drain-unit-convoy", text)
                 self.assertIn("gc.drain_member_id", text)
                 self.assertIn("read `work_dir` from that convoy", text)
-                self.assertIn("still close the member", text)
+                self.assertRegex(text, r"still hand off the member")
         self.assertIn("superpowers-development-item` lane, which has no `prepare-worktree`", sp_closes["superpowers-development-item"])
         self.assertIn("read `work_dir` from that convoy instead", implement)
 

@@ -16,12 +16,12 @@ edit, test, or commit in the launcher checkout.
 
 Implement only the owned source anchor boundary, run focused verification from
 inside the worktree, then make a focused commit in the worktree (`git add` the
-changed files and `git commit`). The inherited `close-source-anchor` step fails
+changed files and `git commit`). The inherited `handoff-source-anchor` step fails
 closed when the worktree has no implementation commit, so uncommitted edits are
 a failed implementation, not a pass. Record the summary path, focused commit
 hash, changed files, and verification result on this implement step and on the
 source anchor before closing this step. Leave the source anchor open for the
-`close-source-anchor` step.
+`handoff-source-anchor` step.
 
 Your summary must include intended behavior, first verification command,
 changed files, the focused commit hash, proof command, remaining risks, and any

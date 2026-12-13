@@ -2,7 +2,31 @@
 Run inside an existing shared worktree lifecycle. Resolve reserved `convoy_id`,
 read `gc.drain_member_id` and `gc.drain_item_index`, validate ownership and
 verification policy, validate context path {{context_path}} when set, implement
-the item, write an item summary, and close only the source anchor on success.
+the item, write an item summary, and hand off the source anchor (never close
+it) as follows.
+
+On success, hand off the source anchor `<source-anchor-id>` with one
+`gc bd update <source-anchor-id> --status in_progress --set-metadata k=v ...`
+that keeps its existing non-empty assignee (fail this step if it has none;
+never invent one) and sets metadata `gc.outcome=implemented`,
+`gc.implementation.commit=<verified sha>`,
+`gc.implementation.branch=<branch checked out in the worktree>`,
+`gc.implementation.summary_path=<path>` and
+`gc.closure_owner=ai-hub-wip-close-bead`. Read the source anchor back with
+`gc bd show <source-anchor-id> --json` and verify those values and that
+`status` is not `closed`; if any check fails, fix the source anchor before
+closing this step. Then close only this step.
+
+Retry rules: if the source anchor already shows `gc.outcome=implemented` with
+the same verified commit, verify the evidence and close this step. If it is
+already `status=closed` with `gc.outcome=pass` (a legacy run that closed it), do
+not close it again: verify the evidence and close this step without reopening
+it. A source anchor closed with any other outcome is not accepted: fail this
+step.
+
+Never close the source anchor. It closes only after its PR is merged and an
+independent review verdict APPROVED is recorded, by the closure owner outside
+this formula.
 
 Do not infer the source anchor from dependency ids. Read the reserved convoy and
 source anchor metadata directly; when `gc bd show --json` returns a one-element

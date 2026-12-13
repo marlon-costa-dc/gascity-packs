@@ -1,6 +1,6 @@
 """Pin the commit contract on every pack prompt that implements do-work's `implement`.
 
-do-work's close-source-anchor step fails closed with
+do-work's handoff-source-anchor step fails closed with
 missing-implementation-commit when the source-anchor worktree has no
 implementation commit. A formula that extends do-work and swaps in its own
 `implement` prompt inherits that check, so a prompt that never tells the

@@ -35,7 +35,7 @@ verification, hashes, or commits, the step is invalid and must fail.
 Do not edit files in the launcher checkout. Implement only the owned source
 anchor boundary, run sandboxed verification from inside the worktree, and make a
 focused commit in the worktree. Leave the source anchor open for
-`close-source-anchor`; close only this implementation step when done.
+`handoff-source-anchor`; close only this implementation step when done.
 
 Write or update the task summary with these schema-required body sections,
 using the exact `##` headings below in this order:

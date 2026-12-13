@@ -2,7 +2,8 @@ This is the `implementation-base` methodology contract implementation step.
 
 Concrete methodology packs override this step to apply their native
 implementation discipline. Work only inside the prepared worktree and preserve
-the source anchor for the close step.
+the source anchor for the handoff step; the closure owner closes it after the
+PR is merged and an APPROVED review is recorded.
 
 Default fallback behavior must still enforce the worktree contract: resolve the
 source anchor from workflow metadata, read `work_dir` from that source anchor,

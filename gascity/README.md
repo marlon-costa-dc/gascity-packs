@@ -318,7 +318,7 @@ flowchart TD
         direction TB
         SeparatePrep["prepare-worktree<br/>do-work"]:::base --> Implement["implement owned work<br/>gc.implementation-worker"]:::basic
         SharedImplement["implement shared item<br/>do-work-item"]:::base
-        Implement --> CloseItem["close source anchor<br/>do-work"]:::base
+        Implement --> CloseItem["hand off source anchor<br/>do-work"]:::base
     end
 
     DrainSeparate --> SeparatePrep
@@ -733,7 +733,7 @@ Stable basic override:
 `assets/workflows/do-work/implement.md`
 
 Stable advanced steps:
-`do-work` steps `prepare-worktree`, `implement`, `close-source-anchor`;
+`do-work` steps `prepare-worktree`, `implement`, `handoff-source-anchor`;
 `do-work-item` step `implement-item`
 
 Basic example: require local test selection and worktree discipline.
@@ -748,7 +748,8 @@ Implement only the assigned source anchor.
 - For Go changes, prefer package-level tests first, then `make test-fast-parallel`
   before closing if the change spans packages.
 - Leave unrelated files and unassigned beads untouched. Do not close the source
-  anchor; the close step owns that.
+  anchor; the handoff step marks it implemented and the closure owner closes it
+  after the PR is merged and an APPROVED review is recorded.
 ```
 
 Advanced example: replace each item with a build-test-repair loop.
@@ -765,8 +766,8 @@ metadata = { "gc.run_target" = "gc.implementation-worker" }
 ```
 
 The loop can implement, test, repair, and self-review the item, but
-`close-source-anchor` must still be able to verify the source anchor outcome and
-close it with `gc.outcome=pass`.
+`handoff-source-anchor` must still be able to verify the source anchor outcome and
+hand it off with `gc.outcome=implemented`; it is closed only after merge and an independent APPROVED review, by `ai-hub wip close-bead`.
 
 ### Gap Analysis
 
