@@ -39,8 +39,8 @@ and your project added as a rig (`gc rig add .` inside the repo). See the
 
    Both imports are required. The rig-scoped roles pack supplies agents but,
    by design, rig imports do not register city commands; importing roles alone
-   renders prompts that reference `gc gc claim` without installing that
-   command. Keep the top-level Gas City pack imported at city scope.
+   renders prompts that reference the city-scoped claim command without installing it.
+   Keep the top-level Gas City pack imported at city scope.
 
    (Contributors hacking on packs can point this source at a local clone.)
 
@@ -176,7 +176,7 @@ conversation is explicitly desired and core shared drain support is available.
 
 The pack ships its city-scoped claim command alongside formulas, plus
 providerless rig role agents under `gascity/roles`. Standalone use requires
-the top-level `gc` import for formulas, mayor skill, and `gc gc claim`, and
+the top-level `gc` import for formulas, the mayor skill, and the city-scoped claim command, and
 `gascity/roles` on each target rig for `gc.*` role agents.
 
 Import roles for each target rig. By default agents inherit city/workspace

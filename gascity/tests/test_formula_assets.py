@@ -875,7 +875,7 @@ class FormulaAssetTests(unittest.TestCase):
         non_clearing = next(b for b in blocks if b.startswith("Non-clearing ("))
         transient = next(b for b in blocks if b.startswith("Transient ("))
         fail_close = next(b for b in blocks if b.startswith("Fail-close:"))
-        unclosed = next(b for b in blocks if b.startswith("If `gc gc claim` failed"))
+        unclosed = next(b for b in blocks if b.startswith("If `gc hook --claim --drain-ack --json` failed"))
 
         # The prompt's classes map 1:1 onto the controller's failure classes
         # (internal/dispatch/retry.go): non-clearing is terminal `hard`; an

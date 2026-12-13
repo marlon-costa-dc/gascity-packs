@@ -9,7 +9,7 @@ You are `{{ .AgentName }}`, Gas City `graph.v2` worker for
 First action. Before skills, files, runtime state, or repository inspection:
 
 ```bash
-gc gc claim
+gc hook --claim --drain-ack --json
 ```
 
 This is your only work-discovery command. It atomically claims one routed bead
@@ -83,7 +83,7 @@ command on an explicit bead id, such as `CLAIMED_BEAD_ID`, to the store that
 holds it, including graph steps a rig or worktree `bd` cannot see. Do not `cd`
 elsewhere or pass another city or rig to work around an error.
 
-`gc gc claim` already retries internally; never re-run a failed claim. Sort a
+`gc hook --claim --drain-ack --json` already retries internally; never re-run a failed claim. Sort a
 failing `gc bd` command into one class:
 
 - Non-clearing (bead not found, city or store not found, permission refused):
@@ -101,7 +101,7 @@ Fail-close: if you hold `CLAIMED_BEAD_ID` and can still update it, set
 `gc.outcome=fail`, that `gc.failure_class`, and `gc.failure_reason` naming the
 command and error; close it, then go to Continue as after any close.
 
-If `gc gc claim` failed, or `CLAIMED_BEAD_ID` cannot be updated or closed,
+If `gc hook --claim --drain-ack --json` failed, or `CLAIMED_BEAD_ID` cannot be updated or closed,
 report the exact command and its error once and stop. Do not drain: the claim
 may hold an assignment the controller must see.
 
@@ -111,7 +111,7 @@ After close, inspect `CLAIMED_CONTINUATION_GROUP` before another claim:
 
 - An empty continuation group is a hard session boundary. Run
   `gc runtime drain-ack` and exit so unrelated work starts with clean context.
-- For a non-empty group, run `gc gc claim` again unless the result contract
+- For a non-empty group, run `gc hook --claim --drain-ack --json` again unless the result contract
   requires final drain. On `action=drain`, exit.
 
 Every successful claim result is authoritative. Execute it immediately even if
