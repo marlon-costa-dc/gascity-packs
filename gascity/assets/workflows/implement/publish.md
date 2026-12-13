@@ -9,5 +9,20 @@ available.
 Direct implement does not run gap-analysis or review loops. Treat this as an
 explicit caller authorization to publish the direct implementation result, and
 use the same protected-branch, lease-safe push, sanitized PR title/body, and
-collision checks as the pack publish helper. If neither push nor open_pr is an
-explicit opt-in, close with `gc.outcome=pass` without mutating remotes.
+collision checks as the pack publish helper. After a push, stamp each
+implemented source anchor with the pushed branch:
+
+`gc bd update <source-anchor-id> --set-metadata gc.publish.branch=<branch>`
+
+When a PR is opened, stamp each implemented source anchor with both
+`gc.publish.pr_url` and `gc.publish.branch`:
+
+`gc bd update <source-anchor-id> --set-metadata gc.publish.pr_url=<url>
+--set-metadata gc.publish.branch=<branch>`
+
+Publishing never merges.
+
+Never close a source anchor here. If neither push nor open_pr is an explicit
+opt-in, do not mutate remotes: the anchors stay implemented and unpublished, so
+send one notice listing them with `gc mail send human -m "<body>"`,
+then close this step with `gc.outcome=pass`.

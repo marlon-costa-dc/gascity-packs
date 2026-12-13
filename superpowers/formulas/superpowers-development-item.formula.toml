@@ -79,8 +79,8 @@ metadata = { "gc.run_target" = "{{implementation_target}}", "gc.continuation_gro
 description_file = "../assets/workflows/superpowers-development/record-item-result.md"
 
 [[steps]]
-id = "close-source-anchor"
-title = "Close Superpowers shared-drain task"
+id = "handoff-source-anchor"
+title = "Hand off Superpowers shared-drain task"
 needs = ["record-item-result"]
 metadata = { "gc.run_target" = "gc.run-operator" }
-description_file = "../assets/workflows/superpowers-development/close-source-anchor.md"
+description_file = "../assets/workflows/superpowers-development/handoff-source-anchor.md"

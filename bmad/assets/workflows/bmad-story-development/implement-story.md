@@ -15,7 +15,7 @@ edit, test, or commit in the launcher checkout.
 
 Implement the story, run focused tests from inside the worktree, update task
 completion evidence, then make a focused commit in the worktree (`git add` the
-changed files and `git commit`). Do-work's `close-source-anchor` step fails
+changed files and `git commit`). Do-work's `handoff-source-anchor` step fails
 closed when the worktree has no implementation commit, so uncommitted edits are
 a failed implementation, not a pass. Commit only when `git status --porcelain`
 shows changes, and never use `git commit --allow-empty`. This step re-runs on
@@ -24,8 +24,9 @@ changed, do not commit again; record the existing `HEAD` commit hash instead.
 Write an implementation summary to
 `{{artifact_root}}/task-<source-anchor-id>-summary.md` after resolving the
 source anchor. Record the summary path, focused commit hash, changed files, and
-verification result on the story-development step before closing it. Leave the
-source anchor open; later workflow steps close it.
+verification result on the story-development step before closing the step. Leave the
+source anchor open; the handoff step marks it implemented and the closure
+owner closes it after the PR is merged and an APPROVED review is recorded.
 
 Close with `gc.outcome=pass` only after the story is implemented, verified, and
 committed.

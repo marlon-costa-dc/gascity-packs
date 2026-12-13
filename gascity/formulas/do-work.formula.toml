@@ -51,8 +51,8 @@ path = "../assets/scripts/checks/build-artifact-valid.sh"
 timeout = "5m"
 
 [[steps]]
-id = "close-source-anchor"
-title = "Close owned source anchor"
+id = "handoff-source-anchor"
+title = "Hand off owned source anchor"
 needs = ["implement"]
 metadata = { "gc.run_target" = "gc.run-operator" }
-description_file = "../assets/workflows/do-work/close-source-anchor.md"
+description_file = "../assets/workflows/do-work/handoff-source-anchor.md"

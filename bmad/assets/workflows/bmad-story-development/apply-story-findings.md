@@ -25,7 +25,7 @@ the inherited implementation-review check can approve the BMAD story loop.
 
 Make any code or test changes in `$WORKTREE`, the same source-anchor worktree
 the implement-story step committed in, and commit them there as a focused
-commit (`git add` the changed files and `git commit`) so `close-source-anchor`
+commit (`git add` the changed files and `git commit`) so `handoff-source-anchor`
 verifies the fixed code, not only the first attempt. Commit only when
 `git status --porcelain` shows changes; on the no-op path do not commit, and
 never use `git commit --allow-empty`. Record the fix commit hash in the fix

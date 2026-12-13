@@ -19,7 +19,7 @@ Resolve the workflow root bead and artifact root from root metadata. If
 Do not use `gc bd update --metadata 'key=value'`; `--metadata` only accepts a JSON
 object.
 
-Collect the closed implementation source anchors and drain child workflows from
+Collect the implemented source anchors (`status=in_progress` with `gc.outcome=implemented`, or legacy `status=closed` with `gc.outcome=pass`) and drain child workflows from
 the implementation convoy. Read their recorded implementation summary paths
 from `gc.implementation.summary_path`, `gc.build.implementation_summary_path`,
 or `gc.var.summary_path`. Include those summaries as upstream evidence. If an

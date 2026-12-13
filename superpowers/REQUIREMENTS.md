@@ -30,7 +30,7 @@ for every derived pack.
   insert the TDD lane `write-failing-test -> verify-test-fails ->
   implement-change -> verify-test-passes -> task-review ->
   record-item-result` between the inherited implement anchor and
-  `close-source-anchor`. The declared insertion point for `task-review` is
+  `handoff-source-anchor`. The declared insertion point for `task-review` is
   after `verify-test-passes` and before `record-item-result`; its gate is the
   `implementation-review-approved.sh` check loop owning
   `code_review.verdict=done|iterate`; its output is the per-task review
@@ -191,7 +191,7 @@ for name in ('superpowers-development', 'superpowers-development-item'):
     steps = {step['id']: step for step in item['steps']}
     for prev, cur in zip(tdd, tdd[1:]):
         assert steps[cur]['needs'] == [prev]
-    assert steps['close-source-anchor']['needs'] == ['record-item-result']
+    assert steps['handoff-source-anchor']['needs'] == ['record-item-result']
 print('superpowers-build preserves base anchors with no pack-added top-level '
       'steps; the TDD sequence is durable formula structure in both item '
       'formulas')
