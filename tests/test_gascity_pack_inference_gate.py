@@ -11,6 +11,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 from scripts import gascity_pack_inference_gate
 
@@ -409,8 +410,9 @@ def test_supported_pack_nightly_workflow_uses_manifold_shape_and_pack_matrix() -
     assert "model-smoke)" in workflow
     assert "superpowers|compound-engineering|gstack|bmad)" in workflow
     assert "max-parallel: 2" in workflow
-    assert "runs-on: blacksmith-2vcpu-ubuntu-2404" in workflow
-    assert "runs-on: blacksmith-32vcpu-ubuntu-2404" in workflow
+    jobs = yaml.safe_load(workflow)["jobs"]
+    assert jobs["static-contracts"]["runs-on"] == "ubuntu-24.04"
+    assert jobs["inference"]["runs-on"] == "ubuntu-24.04"
     assert "GATE_TIMEOUT: ${{ github.event.inputs.timeout || matrix.gate_timeout }}" in workflow
     assert '--timeout "$GATE_TIMEOUT"' in workflow
     assert 'DOLT_VERSION: "2.6.0"' in workflow
