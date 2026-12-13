@@ -388,7 +388,8 @@ def test_supported_pack_nightly_workflow_uses_manifold_shape_and_pack_matrix() -
     )
 
     assert "name: Supported Pack Nightly" in workflow
-    assert "\n  schedule:" in workflow
+    assert "\n  workflow_dispatch:" in workflow
+    assert "\n  schedule:" not in workflow
     assert "\n  pull_request:" not in workflow
     assert "\n  push:" not in workflow
     assert 'default: main' in workflow
