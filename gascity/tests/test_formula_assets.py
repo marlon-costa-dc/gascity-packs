@@ -3884,6 +3884,7 @@ class FormulaAssetTests(unittest.TestCase):
                     self.assertIn(fragment, text)
                 self.assertRegex(text, r"`status=closed` with `gc\.outcome=pass` \(a legacy run")
                 self.assertIn("any other outcome is not accepted", text)
+                self.assertNotIn("fail this step if it has none", text)
                 self.assertRegex(text, r"without reopening it")
                 self.assertRegex(text, r"(read|Read) (the source anchor |it )?back")
 
