@@ -1,6 +1,6 @@
 ---
 name: map-blast-radius
-description: Map the full impact surface of a change to gastownhall/gascity before you commit — callers and their execution contexts (startup/tick/reload/CLI/API/shutdown), downward callees and their risky patterns (stale config, swallowed store errors, leaked goroutines), config-field sync chains, the domain-boundary crossings, concurrency, and cross-repo contracts (gastown/beads). Self-contained — runs on plain git + grep + gh, no internal tooling. Dual-use — Phase 2 of the plan-implementation skill, and a standalone impact map (scoping a refactor, ad-hoc impact mapping, mapping a change for someone else). Use before committing anything that touches the reconciler, controller, lifecycle, dispatch, config, or any cross-subsystem code.
+description: Map the full impact surface of a change to gastownhall/gascity before you commit — callers and their execution contexts (startup/tick/reload/CLI/API/shutdown), downward callees and their risky patterns (stale config, swallowed store errors, leaked goroutines), config-field sync chains, the domain-boundary crossings, concurrency, and cross-repo contracts (gastown/beads). Local commands use AI Hub with the FLEXT Infra runner. Dual-use — Phase 2 of the plan-implementation skill, and a standalone impact map (scoping a refactor, ad-hoc impact mapping, mapping a change for someone else). Use before committing anything that touches the reconciler, controller, lifecycle, dispatch, config, or any cross-subsystem code.
 ---
 
 # Map the Blast Radius
@@ -23,8 +23,8 @@ fall back to grep when it returns nothing or the call is dynamic.)
 ## Step 1 — Enumerate touched functions
 
 ```bash
-git diff main...HEAD --stat
-git diff main...HEAD -- '*.go' | grep '^[+-]func ' | grep -v _test.go
+ai-hub run -- git diff main...HEAD --stat
+ai-hub run -- git diff main...HEAD -- '*.go' | grep '^[+-]func ' | grep -v _test.go
 ```
 
 Record each new/modified function: package, name, exported/unexported.
@@ -98,7 +98,7 @@ Check whether the change crosses any of these boundaries:
 If the change involves goroutines, semaphores, or shared state:
 
 ```bash
-git diff main...HEAD -- '*.go' | grep -E 'go func|\.Lock\(|\.RLock\(|<-|chan '
+ai-hub run -- git diff main...HEAD -- '*.go' | grep -E 'go func|\.Lock\(|\.RLock\(|<-|chan '
 ```
 
 - New goroutine in a CLI path → does it return a completion signal? (B17)

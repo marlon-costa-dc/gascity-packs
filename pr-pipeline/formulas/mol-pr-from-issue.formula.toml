@@ -1,4 +1,6 @@
 description = """
+Use `ai-hub run -- COMMAND [ARG...]` for local commands. For a compound block with no prefixed commands, run the script once through `ai-hub run -- bash`. Keep a single runner per command tree.
+
 From a triaged issue to an open PR. Runs pr-start → ship → open-PR with
 halt-on-flag gates between steps. This is the outbound-PR (author-side)
 analogue of the maintainer-side incoming-PR adoption workflow.
@@ -110,9 +112,9 @@ and scoped to this macro formula.
 ROOT_ID=$(gc bd mol current --json | jq -r '.molecule_id')
 REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || {
     echo "Not in a git repository — cannot plan."
-    gc bd update "$ROOT_ID" --set-metadata "gc.halt_chain=true" \\
+    ai-hub run -- gc bd update "$ROOT_ID" --set-metadata "gc.halt_chain=true" \\
                          --set-metadata "summary_for_human=Cannot plan issue #{{issue_number}}: not in a git checkout. No PR opened."
-    gc bd close "$ROOT_ID" --reason "not a git checkout"
+    ai-hub run -- gc bd close "$ROOT_ID" --reason "not a git checkout"
     exit 1
 }
 cd "$REPO_ROOT"
@@ -145,7 +147,7 @@ Follow mol-pr-start's six step bodies in order (copy-with-prune from
 
      If either gate triggers:
      ```bash
-     gc bd update "$ROOT_ID" \\
+     ai-hub run -- gc bd update "$ROOT_ID" \\
        --set-metadata "gc.halt_chain=true" \\
        --set-metadata "summary_for_human=Issue #{{issue_number}} blocked by <gate>: <detail>. Recommended pivot: <one-line suggestion based on which gate fired>."
      ```
@@ -169,7 +171,7 @@ Follow mol-pr-start's six step bodies in order (copy-with-prune from
 **3. Create the branch.**
 Read the branch name from the plan's "Branch" section, then:
 ```bash
-git checkout -B "<branch-name>" origin/main
+ai-hub run -- git checkout -B "<branch-name>" origin/main
 ```
 
 **4. Implement per the plan.**
@@ -177,8 +179,8 @@ mol-pr-start's contract says "no code is written" — this step extends
 the contract with the implementation work. Walk the plan's "Files to
 change" section and the test plan, write the code, commit as you go:
 ```bash
-git add <files>
-git commit -m "<conventional commit per plan>"
+ai-hub run -- git add <files>
+ai-hub run -- git commit -m "<conventional commit per plan>"
 ```
 
 Implementation rules:
@@ -192,7 +194,7 @@ Implementation rules:
 
 **5. Write evidence on close:**
 ```bash
-gc bd update "$ROOT_ID" \\
+ai-hub run -- gc bd update "$ROOT_ID" \\
   --set-metadata "evidence.artifact_path=.gc/pr-pipeline/plans/issue-{{issue_number}}.md" \\
   --set-metadata "evidence.reviewer_verdict=pass" \\
   --set-metadata "evidence.reviewer_agent=<this polecat session>" \\
@@ -232,13 +234,13 @@ VERDICT=$(gc bd show "$ROOT_ID" --json | jq -r '.[0].metadata."evidence.reviewer
     ```bash
     EXISTING=$(gc bd show "$ROOT_ID" --json | jq -r '.[0].metadata.summary_for_human // ""')
     if [ -z "$EXISTING" ]; then
-        gc bd update "$ROOT_ID" --set-metadata \\
+        ai-hub run -- gc bd update "$ROOT_ID" --set-metadata \\
           "summary_for_human=Halt at gate-after-pr-start for issue #{{issue_number}}: <one-line synthesis of why>. No PR opened."
     fi
     ```
   - Close THIS step with status=closed:
     ```bash
-    gc bd close "$ROOT_ID" --reason "halt_chain set after pr-start"
+    ai-hub run -- gc bd close "$ROOT_ID" --reason "halt_chain set after pr-start"
     ```
   - Do NOT proceed. The downstream ship/open-pr steps will not run
     because the chain is halted. The loop-close handler picks up the
@@ -280,9 +282,9 @@ if [ -z "$DEFAULT" ]; then
 fi
 [ -n "$DEFAULT" ] || DEFAULT=main
 if [ "$BRANCH" = "$DEFAULT" ] || [ "$BRANCH" = "main" ] || [ "$BRANCH" = "master" ]; then
-    gc bd update "$ROOT_ID" --set-metadata "gc.halt_chain=true" \\
+    ai-hub run -- gc bd update "$ROOT_ID" --set-metadata "gc.halt_chain=true" \\
       --set-metadata "summary_for_human=Cannot ship from default branch ($BRANCH). pr-start did not create a feature branch — chain stopped."
-    gc bd close "$ROOT_ID" --reason "on default branch"
+    ai-hub run -- gc bd close "$ROOT_ID" --reason "on default branch"
     exit 0
 fi
 mkdir -p .gc/pr-pipeline/ship
@@ -330,7 +332,7 @@ points to the ship report (`.gc/pr-pipeline/ship/...`) before reading
 it in gate-after-ship.
 
 ```bash
-gc bd update "$ROOT_ID" \\
+ai-hub run -- gc bd update "$ROOT_ID" \\
   --set-metadata "evidence.artifact_path=$REPORT_PATH" \\
   --set-metadata "evidence.reviewer_verdict=<pass|blocked>" \\
   --set-metadata "evidence.reviewer_agent=<this polecat session>" \\
@@ -368,16 +370,16 @@ REPORT_PATH=$(gc bd show "$ROOT_ID" --json | jq -r '.[0].metadata."evidence.arti
   - Read the blockers section of the ship report at `$REPORT_PATH`.
   - Write `summary_for_human` synthesizing the blockers:
     ```bash
-    gc bd update "$ROOT_ID" --set-metadata \\
+    ai-hub run -- gc bd update "$ROOT_ID" --set-metadata \\
       "summary_for_human=Ship gate halted on issue #{{issue_number}}: <one-line blocker summary>. Full readiness report at $REPORT_PATH. Branch left ready for human review — no PR opened."
     ```
   - Set halt_chain:
     ```bash
-    gc bd update "$ROOT_ID" --set-metadata "gc.halt_chain=true"
+    ai-hub run -- gc bd update "$ROOT_ID" --set-metadata "gc.halt_chain=true"
     ```
   - Close THIS step:
     ```bash
-    gc bd close "$ROOT_ID" --reason "ship verdict != pass"
+    ai-hub run -- gc bd close "$ROOT_ID" --reason "ship verdict != pass"
     ```
   - Do NOT proceed to open-pr.
 
@@ -442,11 +444,11 @@ Helper:
 halt_gate() {
     local gate="$1"
     local detail="$2"
-    gc bd update "$ROOT_ID" \\
+    ai-hub run -- gc bd update "$ROOT_ID" \\
       --set-metadata "gc.halt_chain=true" \\
       --set-metadata "gc.escalate_to=mayor" \\
       --set-metadata "summary_for_human=Auto-push eligibility halt for issue #${ISSUE_NUM}: ${gate}: ${detail}. Branch ${BRANCH} ready at $(git rev-parse HEAD) for human review. Escalating to mayor for routing decision."
-    gc bd close "$ROOT_ID" --reason "auto-push gate halt: ${gate}"
+    ai-hub run -- gc bd close "$ROOT_ID" --reason "auto-push gate halt: ${gate}"
     exit 0
 }
 ```
@@ -454,12 +456,12 @@ halt_gate() {
   a. **kill-switch** (checked first so the gate fails fast when disarmed):
   ```bash
   if [ ! -e "${HOME}/.gc/auto-push-armed.flag" ]; then
-      gc bd update "$ROOT_ID" \\
+      ai-hub run -- gc bd update "$ROOT_ID" \\
         --set-metadata "evidence.review_required=true" \\
         --set-metadata "gc.halt_chain=true" \\
         --set-metadata "gc.escalate_to=mayor" \\
         --set-metadata "summary_for_human=Auto-push kill-switch ${HOME}/.gc/auto-push-armed.flag is absent. Halting at branch-ready for issue #${ISSUE_NUM}. Mayor must arm the flag before any auto-push proceeds."
-      gc bd close "$ROOT_ID" --reason "auto-push gate halt: kill-switch absent"
+      ai-hub run -- gc bd close "$ROOT_ID" --reason "auto-push gate halt: kill-switch absent"
       exit 0
   fi
   ```
@@ -570,7 +572,7 @@ halt_gate() {
 
 ```bash
 BYPASS_TOKEN="auto_push_validated:${ROOT_ID}"
-gc bd update "$ROOT_ID" \\
+ai-hub run -- gc bd update "$ROOT_ID" \\
   --set-metadata "evidence.gate_passed=true" \\
   --set-metadata "evidence.auto_push_bypass_token=${BYPASS_TOKEN}" \\
   --set-metadata "evidence.gate_diff_loc=${DIFF_LOC}" \\
@@ -617,13 +619,13 @@ BYPASS_TOKEN=$(gc bd show "$ROOT_ID" --json | jq -r '.[0].metadata."evidence.aut
 If `SKIP_OPEN_PR == "true"`:
 ```bash
 COMMIT_SHA=$(git rev-parse HEAD)
-gc bd update "$ROOT_ID" \\
+ai-hub run -- gc bd update "$ROOT_ID" \\
   --set-metadata "evidence.artifact_path=git:$COMMIT_SHA" \\
   --set-metadata "evidence.reviewer_verdict=pass" \\
   --set-metadata "evidence.reviewer_agent=<this polecat session>" \\
   --set-metadata "evidence.branch=$BRANCH" \\
   --set-metadata "summary_for_human=Branch $BRANCH ready at $COMMIT_SHA for issue #$ISSUE_NUM. skip_open_pr=true — no push, no PR. Run: git push <fork-remote> $BRANCH when ready."
-gc bd close "$ROOT_ID" --reason "skip_open_pr=true; branch ready for human-driven open"
+ai-hub run -- gc bd close "$ROOT_ID" --reason "skip_open_pr=true; branch ready for human-driven open"
 exit 0
 ```
 
@@ -649,13 +651,13 @@ same shape as the `skip_open_pr=true` exit, distinguishable by
 ```bash
 if [ "$GATE_PASSED" != "true" ]; then
     COMMIT_SHA=$(git rev-parse HEAD)
-    gc bd update "$ROOT_ID" \\
+    ai-hub run -- gc bd update "$ROOT_ID" \\
       --set-metadata "evidence.artifact_path=git:$COMMIT_SHA" \\
       --set-metadata "evidence.reviewer_verdict=pass" \\
       --set-metadata "evidence.reviewer_agent=<this polecat session>" \\
       --set-metadata "evidence.branch=$BRANCH" \\
       --set-metadata "summary_for_human=Branch $BRANCH ready at $COMMIT_SHA for issue #$ISSUE_NUM. auto_push not armed (default-deny) — no push, no PR. To proceed: re-sling with --var auto_push=true so the eligibility gate runs, or push manually with: git push <fork-remote> $BRANCH."
-    gc bd close "$ROOT_ID" --reason "auto_push=false; branch ready, halted at open-pr soft gate"
+    ai-hub run -- gc bd close "$ROOT_ID" --reason "auto_push=false; branch ready, halted at open-pr soft gate"
     exit 0
 fi
 ```
@@ -693,7 +695,7 @@ FORK_REMOTE=$(git remote -v | awk -v fork="$FORK_REPO" 'index($2, fork) && /\\(p
 
 **4. Push the branch:**
 ```bash
-git push -u "$FORK_REMOTE" "$BRANCH"
+ai-hub run -- git push -u "$FORK_REMOTE" "$BRANCH"
 PUSH_EXIT=$?
 ```
 
@@ -709,9 +711,9 @@ our fork":
 
 If you cannot complete this recovery automatically, halt:
 ```bash
-gc bd update "$ROOT_ID" --set-metadata "gc.halt_chain=true" \\
+ai-hub run -- gc bd update "$ROOT_ID" --set-metadata "gc.halt_chain=true" \\
   --set-metadata "summary_for_human=Push to fork failed with 403 for branch $BRANCH (maintainerCanModify gap). Implementation is local at $(git rev-parse HEAD); manual supersede-via-our-fork recovery needed before PR can be opened."
-gc bd close "$ROOT_ID" --reason "push 403; manual recovery required"
+ai-hub run -- gc bd close "$ROOT_ID" --reason "push 403; manual recovery required"
 exit 0
 ```
 
@@ -748,9 +750,9 @@ if [ "$PR_EXIT" -eq 0 ] && [ -z "$(echo "$PR_URL" | grep -E 'https://[^ ]+/pull/
 fi
 
 if [ "$PR_EXIT" -ne 0 ] || [ -z "$PR_URL" ]; then
-    gc bd update "$ROOT_ID" --set-metadata "gc.halt_chain=true" \\
+    ai-hub run -- gc bd update "$ROOT_ID" --set-metadata "gc.halt_chain=true" \\
       --set-metadata "summary_for_human=Branch $BRANCH pushed to fork but gh pr create failed or no PR URL captured. Investigate before retrying."
-    gc bd close "$ROOT_ID" --reason "gh pr create failed or url empty"
+    ai-hub run -- gc bd close "$ROOT_ID" --reason "gh pr create failed or url empty"
     exit 0
 fi
 
@@ -771,7 +773,7 @@ fi
 
 **8. Write evidence and summary_for_human:**
 ```bash
-gc bd update "$ROOT_ID" \\
+ai-hub run -- gc bd update "$ROOT_ID" \\
   --set-metadata "evidence.artifact_path=github-pr:gastownhall/gascity/$PR_NUM" \\
   --set-metadata "evidence.reviewer_verdict=pass" \\
   --set-metadata "evidence.reviewer_agent=<this polecat session>" \\
@@ -781,7 +783,7 @@ gc bd update "$ROOT_ID" \\
 
 **9. Close the molecule:**
 ```bash
-gc bd close "$ROOT_ID" --reason "PR #$PR_NUM opened"
+ai-hub run -- gc bd close "$ROOT_ID" --reason "PR #$PR_NUM opened"
 ```
 
 **Exit criteria:** PR opened upstream (or halt set with summary_for_human
@@ -798,8 +800,8 @@ Final step. Signal the controller to reclaim this polecat session.
 STEP_BEAD_ID=$(gc hook current --id-only) || exit 1  # drain-ack gives back every claim this session still holds, so close this step first
 STEP_BEAD=$(gc bd show "$STEP_BEAD_ID" --json) || exit 1
 printf '%s' "$STEP_BEAD" | jq -e '(if type == "array" then .[0] else . end) | .status == "in_progress" and ((.metadata["gc.step_ref"] // "") | endswith(".drain"))' >/dev/null || { echo "drain: current claim $STEP_BEAD_ID is not this in-progress step; not acknowledging drain" >&2; exit 1; }
-gc bd update "$STEP_BEAD_ID" --set-metadata gc.outcome=pass --status=closed || exit 1
-gc runtime drain-ack
+ai-hub run -- gc bd update "$STEP_BEAD_ID" --set-metadata gc.outcome=pass --status=closed || exit 1
+ai-hub run -- gc runtime drain-ack
 ```
 
 Run this block as written and nothing else: it closes this step before the ack,

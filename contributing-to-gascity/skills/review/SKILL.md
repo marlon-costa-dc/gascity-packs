@@ -1,6 +1,6 @@
 ---
 name: review
-description: Review a diff against gastownhall/gascity's actual quality bar — a read-only code review you can run on any branch, including before a PR exists. Runs the mechanical gates (make build + make check + make check-docs if docs touched), classifies test failures as pre-existing noise vs new regressions, and audits the diff against the full Gas City adoption-review checklist (B1-B36) — zero hardcoded roles, ZFC, the Bitter Lesson, the test tiers, the code conventions, config-nil semantics, store-write errors, timeout isolation, startup-vs-reload safety, goroutine lifecycle, do*/cmd* split, env hermeticity, and more. Self-contained — you (or your coding agent) run every check by reading this skill; no internal tools required. Dual-use — the final gate of the fine-tune skill, and a standalone review of any diff/branch (a contributor before a PR, or a maintainer on an incoming one).
+description: Review a diff against gastownhall/gascity's actual quality bar — a read-only code review you can run on any branch, including before a PR exists. Runs the mechanical gates (make build + make check + make check-docs if docs touched), classifies test failures as pre-existing noise vs new regressions, and audits the diff against the full Gas City adoption-review checklist (B1-B36) — zero hardcoded roles, ZFC, the Bitter Lesson, the test tiers, the code conventions, config-nil semantics, store-write errors, timeout isolation, startup-vs-reload safety, goroutine lifecycle, do*/cmd* split, env hermeticity, and more. Local commands require AI Hub with the FLEXT Infra runner. Dual-use — the final gate of the fine-tune skill, and a standalone review of any diff/branch (a contributor before a PR, or a maintainer on an incoming one).
 ---
 
 # Review a Gas City Diff
@@ -31,26 +31,26 @@ knowledge.
 ### A1. Determine scope
 
 ```bash
-git diff main...HEAD --name-only
+ai-hub run -- git diff main...HEAD --name-only
 ```
 
 Set scope flags:
 
-- `docs/**`, `*.mdx`, `docs/docs.json`, README, `engdocs/**` → also run `make check-docs`
+- `docs/**`, `*.mdx`, `docs/docs.json`, README, `engdocs/**` → also run `ai-hub run -- make check-docs`
 - `Makefile`, `go.mod`, CI files → flag for careful review
-- `cmd/gc/*.go` or `internal/**/*.go` only → `make build && make check` is sufficient
+- `cmd/gc/*.go` or `internal/**/*.go` only → `ai-hub run -- make build && ai-hub run -- make check` is sufficient
 
 ### A2. Run the gates in order
 
 Each depends on the previous being green.
 
 ```bash
-make build        # allow several minutes
-make check        # allow several minutes — runs fmt-check, lint, vet, test
-make check-docs   # only if docs/engdocs touched
+ai-hub run -- make build        # allow several minutes
+ai-hub run -- make check        # allow several minutes — runs fmt-check, lint, vet, test
+ai-hub run -- make check-docs   # only if docs/engdocs touched
 ```
 
-Report status per sub-target. `make check` runs `fmt-check lint vet test`.
+Report status per sub-target. `ai-hub run -- make check` runs `fmt-check lint vet test`.
 
 ### A3. Classify test failures
 
@@ -61,9 +61,9 @@ introduced. You don't have the maintainers' baseline table, so establish it
 yourself: run the failing test on a clean `main` checkout.
 
 ```bash
-git worktree add /tmp/gascity-baseline main
-cd /tmp/gascity-baseline && go test -race -run 'TestNameThatFailed' ./path/to/package/... 2>&1 | tail -20
-git worktree remove /tmp/gascity-baseline
+ai-hub run -- git worktree add /tmp/gascity-baseline main
+cd /tmp/gascity-baseline && ai-hub run -- go test -race -run 'TestNameThatFailed' ./path/to/package/... 2>&1 | tail -20
+ai-hub run -- git worktree remove /tmp/gascity-baseline
 ```
 
 | Result on clean `main` | Meaning |
@@ -89,7 +89,7 @@ Each rule names the failure mode and, where useful, the public PR that taught it
 
 **B1. Zero hardcoded roles (HARD RULE).**
 ```bash
-git diff main...HEAD -- '*.go' | grep -iE 'mayor|deacon|polecat|sheriff|rider|marshal' | grep -v _test.go
+ai-hub run -- git diff main...HEAD -- '*.go' | grep -iE 'mayor|deacon|polecat|sheriff|rider|marshal' | grep -v _test.go
 ```
 Any hit outside test fixtures is a blocker. Gas City has zero hardcoded role
 names in product code — roles are config-driven.
@@ -134,7 +134,7 @@ distinguish "not set" from "explicitly empty" must use `*string` (pointer), an
 **B12. Store-write error propagation — retain and retry, never delete and
 succeed.**
 ```bash
-git diff main...HEAD | grep -E '_ = .*store\.|_ = .*SetMetadata'
+ai-hub run -- git diff main...HEAD | grep -E '_ = .*store\.|_ = .*SetMetadata'
 ```
 A function returning `bool` after a store write must return `false` on write
 error. In an error handler for a failed store write, never call `store.Delete`,
@@ -184,7 +184,7 @@ output (CLI output, log lines, error messages, `fmt.Fprintf` strings), grep
 stale. **Extension:** the same applies to Go struct field doc comments and
 generated reference docs — when a struct field or exported function changes
 behavior, re-read its doc comment against the implementation; if it feeds
-`cmd/genschema`, run `go run ./cmd/genschema` + `make check-docs` and re-grep
+`cmd/genschema`, run `ai-hub run -- go run ./cmd/genschema` + `ai-hub run -- make check-docs` and re-grep
 `docs/reference/` for the stale phrase.
 
 **B31. Hard-fail conversion → examples audit + release note.** When a fix turns
@@ -200,7 +200,7 @@ stamps `gc.routed_to`, names a pool, or routes work by pack binding must use the
 binding-qualified name (`<binding>/<pool>`), not the bare pool name. Qualifying
 when the binding is empty is also a bug.
 ```bash
-git diff main...HEAD | grep -E 'gc\.routed_to|pool\.Name|PoolName|qualifyPool'
+ai-hub run -- git diff main...HEAD | grep -E 'gc\.routed_to|pool\.Name|PoolName|qualifyPool'
 ```
 
 **B36. Sweeps walk every rig.** Maintenance sweeps, orphan reapers, and
@@ -238,7 +238,7 @@ read by request/compile/instantiate paths must use `sync/atomic` or a mutex. The
 idiom is `atomic.Bool` with exported `SetFoo`/`IsFoo` accessors; snapshot once at
 the top of the read path.
 ```bash
-git diff main...HEAD | grep -E '^\+var [A-Z][a-zA-Z]+ +(bool|int|int64|map)'
+ai-hub run -- git diff main...HEAD | grep -E '^\+var [A-Z][a-zA-Z]+ +(bool|int|int64|map)'
 ```
 (Canonical: `internal/formula/compile.go` `formulaV2Enabled atomic.Bool`.)
 
@@ -269,7 +269,7 @@ hand-written fakes next to the interface, with a compile-time
 `var _ Interface = (*Fake)(nil)`. Tests that set environment variables must use
 `t.Setenv()` (auto-restores), never raw `os.Setenv` + manual defer.
 ```bash
-git diff main...HEAD -- '*_test.go' | grep -nE '\bos\.Setenv\b'
+ai-hub run -- git diff main...HEAD -- '*_test.go' | grep -nE '\bos\.Setenv\b'
 ```
 Each hit is a finding. (e.g. a test that didn't clear `GC_BEADS` failed for
 devs with it exported.)
@@ -279,7 +279,7 @@ devs with it exported.)
 sync. The codebase has `waitForCondition`, `waitForFile`, `waitForBeadStatus`,
 `waitForSession`, `pollForCondition`, etc.
 ```bash
-git diff main...HEAD -- '*_test.go' | grep -n 'time\.Sleep'
+ai-hub run -- git diff main...HEAD -- '*_test.go' | grep -n 'time\.Sleep'
 ```
 Each hit should justify why a polling helper won't work.
 
@@ -303,7 +303,7 @@ processes and env vars leak downward. Subprocess env construction belongs in
 `cmd/gc/bd_env.go` (the model is `applyCanonicalDoltTargetEnv`, which explicitly
 overwrites stale ambient `GC_DOLT_HOST/PORT`), not inlined into command handlers.
 ```bash
-git diff main...HEAD | grep -E 'os\.Getenv|os\.LookupEnv'
+ai-hub run -- git diff main...HEAD | grep -E 'os\.Getenv|os\.LookupEnv'
 ```
 Trace each new read: could it be inherited from a parent `gc` with a conflicting
 value?
@@ -317,12 +317,12 @@ ref.
 Gas City review — <branch>
 
 Part A — Mechanical gates:
-  make build       : ✅ / ❌
+  ai-hub run -- make build       : ✅ / ❌
   fmt-check        : ✅ / ❌
   lint             : ✅ / ❌
   vet              : ✅ / ❌
   test             : ✅ clean / ⚠️ baseline-only / ❌ NEW: <test names>
-  make check-docs  : ✅ / ❌ / n/a
+  ai-hub run -- make check-docs  : ✅ / ❌ / n/a
 
 Part B — Codebase audit:
   Design invariants:

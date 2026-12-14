@@ -50,9 +50,9 @@ Before any investigation:
 
 ```bash
 # 2-3 searches with different keyword combinations
-gh issue list --repo gastownhall/gascity --state all --search "<core-symptom-keywords>" --limit 20
-gh issue list --repo gastownhall/gascity --state all --search "<file-or-component-name>" --limit 20
-gh pr list   --repo gastownhall/gascity --state all --search "<core-symptom-keywords>" --limit 20
+ai-hub run -- gh issue list --repo gastownhall/gascity --state all --search "<core-symptom-keywords>" --limit 20
+ai-hub run -- gh issue list --repo gastownhall/gascity --state all --search "<file-or-component-name>" --limit 20
+ai-hub run -- gh pr list   --repo gastownhall/gascity --state all --search "<core-symptom-keywords>" --limit 20
 ```
 
 If you find a match:
@@ -82,8 +82,8 @@ buggy code). Always verify against an up-to-date checkout of the
 
 ```bash
 # from your local clone (use upstream/main instead if origin is your fork)
-git fetch origin && git log -1 origin/main --oneline   # confirm the tree is current
-git checkout origin/main
+ai-hub run -- git fetch origin && ai-hub run -- git log -1 origin/main --oneline   # confirm the tree is current
+ai-hub run -- git checkout origin/main
 
 # locate the symptom in code
 grep -rn "<error-string-or-symbol>" --include="*.go" --include="*.py" --include="*.toml"
@@ -92,8 +92,8 @@ grep -rn "<error-string-or-symbol>" --include="*.go" --include="*.py" --include=
 sed -n '<line-range>p' <file>
 
 # look for recent fixes that might already be in flight
-git log --oneline -20 -- <affected-files>
-git log --oneline -S "<key-symbol-or-comment>" -20
+ai-hub run -- git log --oneline -20 -- <affected-files>
+ai-hub run -- git log --oneline -S "<key-symbol-or-comment>" -20
 ```
 
 | Finding | Action |
@@ -124,7 +124,7 @@ grep -nE '<symptom-keyword>' engdocs/design/<candidate>.md
 #    what a maintainer will hold your fix candidates against.
 
 # 4. check whether an open PR is already continuing the refactor in this area
-gh pr list --repo gastownhall/gascity --state open --search "<area-keyword>" --limit 20
+ai-hub run -- gh pr list --repo gastownhall/gascity --state open --search "<area-keyword>" --limit 20
 ```
 
 | Finding | Action |
@@ -222,7 +222,7 @@ the maintainer scope the work.>
 ### 9. File with labels
 
 ```bash
-gh issue create --repo gastownhall/gascity \
+ai-hub run -- gh issue create --repo gastownhall/gascity \
   --title "<kind: short imperative title>" \
   --body-file /tmp/issue-body.md \
   --label "kind/<bug|feature|docs>,priority/p<1|2|3>,status/needs-triage"

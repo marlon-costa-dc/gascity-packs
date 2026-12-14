@@ -1,4 +1,6 @@
 description = """
+Use `ai-hub run -- COMMAND [ARG...]` for local commands. For a compound block with no prefixed commands, run the script once through `ai-hub run -- bash`. Keep a single runner per command tree.
+
 Contributor triage workflow — scan open issues on gastownhall/gascity,
 classify them into the contributor-actionability tiers, and produce a
 ranked work-queue report. The gc-orchestrated mode of the `find-work`
@@ -56,22 +58,22 @@ mechanism — no triage judgment happens here.
 ROOT_ID=$(gc bd mol current --json | jq -r '.molecule_id')
 REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || {
     echo "Not in a git repository — cannot triage."
-    gc bd close "$ROOT_ID" --reason "not a git checkout"
+    ai-hub run -- gc bd close "$ROOT_ID" --reason "not a git checkout"
     exit 1
 }
 cd "$REPO_ROOT"
 REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
 if [ "$REPO" != "gastownhall/gascity" ]; then
-    gc bd update "$ROOT_ID" --notes "status: blocked
+    ai-hub run -- gc bd update "$ROOT_ID" --notes "status: blocked
 gate: wrong_repo
 detail: $REPO"
-    gc bd close "$ROOT_ID" --reason "wrong repo for contributor triage"
+    ai-hub run -- gc bd close "$ROOT_ID" --reason "wrong repo for contributor triage"
     exit 0
 fi
-gh auth status >/dev/null 2>&1 || {
-    gc bd update "$ROOT_ID" --notes "status: blocked
+ai-hub run -- gh auth status >/dev/null 2>&1 || {
+    ai-hub run -- gc bd update "$ROOT_ID" --notes "status: blocked
 gate: gh_not_authed"
-    gc bd close "$ROOT_ID" --reason "gh not authenticated"
+    ai-hub run -- gc bd close "$ROOT_ID" --reason "gh not authenticated"
     exit 1
 }
 ```
@@ -99,7 +101,7 @@ REPORT_PATH=$(gc bd show "$ROOT_ID" --json | jq -r '.[0].notes // ""' | grep -m1
 if [ -z "$REPORT_PATH" ]; then
     REPORT_PATH="$REPORT_DIR/$(date +%Y%m%d-%H%M%S).md"
 fi
-gc bd update "$ROOT_ID" --notes "category: $CATEGORY
+ai-hub run -- gc bd update "$ROOT_ID" --notes "category: $CATEGORY
 limit: $LIMIT
 repo: $REPO
 report_path: $REPORT_PATH
@@ -134,7 +136,7 @@ re-reading the file:
 ```bash
 ROOT_ID=$(gc bd mol current --json | jq -r '.molecule_id')
 REPORT_PATH=$(gc bd show "$ROOT_ID" --json | jq -r '.[0].notes // ""' | grep -m1 '^report_path:' | sed 's/^report_path: //')
-gc bd update "$ROOT_ID" --notes "tier1: <n>
+ai-hub run -- gc bd update "$ROOT_ID" --notes "tier1: <n>
 tier2: <n>
 tier3: <n>
 tier4: <n>
@@ -165,8 +167,8 @@ cat <<EOF
 [contributing-find-work]   Recommended next pick: #$RECOMMENDED
 [contributing-find-work] Next: review the report, then dispatch mol-contributing-plan-implementation --var issue=<N>.
 EOF
-gc bd update "$ROOT_ID" --notes "status: complete"
-gc bd close "$ROOT_ID" --reason "contributor triage report written: $REPORT_PATH"
+ai-hub run -- gc bd update "$ROOT_ID" --notes "status: complete"
+ai-hub run -- gc bd close "$ROOT_ID" --reason "contributor triage report written: $REPORT_PATH"
 ```
 
 **Exit criteria:** Report path printed, root bead closed with status:complete.

@@ -1,4 +1,6 @@
 description = """
+Use `ai-hub run -- COMMAND [ARG...]` for local commands. For a compound block with no prefixed commands, run the script once through `ai-hub run -- bash`. Keep a single runner per command tree.
+
 Blast-radius mapping — describe the full impact surface of a proposed
 gastownhall/gascity change without making any modifications. The
 gc-orchestrated mode of the `map-blast-radius` skill: produces the same
@@ -55,7 +57,7 @@ establish where the report lands.
 ROOT_ID=$(gc bd mol current --json | jq -r '.molecule_id')
 REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || {
     echo "Not in a git repository — cannot map blast radius."
-    gc bd close "$ROOT_ID" --reason "not a git checkout"
+    ai-hub run -- gc bd close "$ROOT_ID" --reason "not a git checkout"
     exit 1
 }
 cd "$REPO_ROOT"
@@ -65,7 +67,7 @@ if [ -z "$KEY" ]; then
 fi
 mkdir -p .gc/contributing/blast-radius
 REPORT_PATH=".gc/contributing/blast-radius/${KEY}.md"
-gc bd update "$ROOT_ID" --notes "scope: {{scope}}
+ai-hub run -- gc bd update "$ROOT_ID" --notes "scope: {{scope}}
 key: $KEY
 report_path: $REPORT_PATH
 status: in_progress"
@@ -92,7 +94,7 @@ After writing the report, finalize:
 ```bash
 ROOT_ID=$(gc bd mol current --json | jq -r '.molecule_id')
 REPORT_PATH=$(gc bd show "$ROOT_ID" --json | jq -r '.[0].notes // ""' | grep -m1 '^report_path:' | sed 's/^report_path: //')
-gc bd update "$ROOT_ID" --notes "status: complete"
+ai-hub run -- gc bd update "$ROOT_ID" --notes "status: complete"
 echo "[contributing-map-blast-radius] Complete for: {{scope}}"
 echo "[contributing-map-blast-radius]   Path: $REPORT_PATH"
 ```

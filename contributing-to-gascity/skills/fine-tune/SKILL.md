@@ -1,6 +1,6 @@
 ---
 name: fine-tune
-description: The pre-push fine-tuning loop for a gastownhall/gascity PR — the mutating polish pass that ends by reviewing the diff. Runs in sequence — design-capture gate, a simplify pass, a self-review against the recurring adoption-review findings (iterate until clean), optional performance measurement, then the full review skill (mechanical gates + B1-B36 audit) as its final gate — and produces a readiness report. It STOPS at the report; pushing the branch and opening the PR are your call. Self-contained — no internal hooks or tooling required. Use right before you open a PR to gastownhall/gascity.
+description: The pre-push fine-tuning loop for a gastownhall/gascity PR — the mutating polish pass that ends by reviewing the diff. Runs in sequence — design-capture gate, a simplify pass, a self-review against the recurring adoption-review findings (iterate until clean), optional performance measurement, then the full review skill (mechanical gates + B1-B36 audit) as its final gate — and produces a readiness report. It STOPS at the report; pushing the branch and opening the PR are your call. Local commands use AI Hub with the FLEXT Infra runner. Use right before you open a PR to gastownhall/gascity.
 ---
 
 # Fine-Tune — Pre-Push Polish Loop
@@ -27,11 +27,11 @@ the doc (authoring belongs in [`plan-implementation`](../plan-implementation/SKI
 Phase 3.5, before the code).
 
 ```bash
-git diff --stat main...HEAD
+ai-hub run -- git diff --stat main...HEAD
 # Was a design artifact added/modified in this branch?
-git diff --name-only main...HEAD -- 'engdocs/design/**' 'release-gates/**'
+ai-hub run -- git diff --name-only main...HEAD -- 'engdocs/design/**' 'release-gates/**'
 # Or is an existing one cited in a commit body?
-git log main..HEAD --format='%B' | grep -iE 'engdocs/design|release-gates'
+ai-hub run -- git log main..HEAD --format='%B' | grep -iE 'engdocs/design|release-gates'
 ```
 
 Apply the same trigger test as `plan-implementation` Phase 3.5:
@@ -46,7 +46,7 @@ If architectural and no capture is present, check one thing before flagging — 
 the touched area already have a contract on `main` this PR implements against?
 
 ```bash
-git ls-files 'engdocs/design/**' 'release-gates/**' | grep -iE '<pkg-or-feature-keyword>'
+ai-hub run -- git ls-files 'engdocs/design/**' 'release-gates/**' | grep -iE '<pkg-or-feature-keyword>'
 ```
 
 - **An existing contract covers it** → remedy is **cite it** (`implements engdocs/design/<name>.md`
@@ -65,7 +65,7 @@ have a dedicated simplify tool, run it; otherwise do the pass by hand.
 After any change, confirm it still builds:
 
 ```bash
-go build ./...
+ai-hub run -- go build ./...
 ```
 
 If the build breaks after simplifying, revert the simplify changes and note it —
@@ -104,7 +104,7 @@ now and noisy after push.
    categories (threshold violations + measurement errors). Track distinct counters.
 7. **Struct doc / generated reference drift** — a struct field's doc comment
    describing behavior the code doesn't perform. Fix the doc, then regenerate
-   downstream reference docs (`go run ./cmd/genschema`, `make check-docs`) and
+   downstream reference docs (`ai-hub run -- go run ./cmd/genschema`, `ai-hub run -- make check-docs`) and
    re-grep `docs/reference/` for the stale phrase (B26).
 
 (These are the recurring adoption-review findings that most often bounce a PR in review.)
@@ -149,8 +149,8 @@ If perf-touching and any of 1–4 is missing → report `Performance: ⚠️ UNM
 
 ## Stage 3 — Run the review
 
-Run the full [`review`](../review/SKILL.md) skill: mechanical gates (`make build` /
-`make check` / `make check-docs`) with baseline-vs-regression classification, plus
+Run the full [`review`](../review/SKILL.md) skill: mechanical gates (`ai-hub run -- make build` /
+`ai-hub run -- make check` / `ai-hub run -- make check-docs`) with baseline-vs-regression classification, plus
 the B1–B36 codebase audit. This stage is read-only — it is the review skill's
 standalone audit, run here as fine-tune's final gate.
 

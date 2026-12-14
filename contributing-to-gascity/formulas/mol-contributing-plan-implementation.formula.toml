@@ -1,4 +1,6 @@
 description = """
+Use `ai-hub run -- COMMAND [ARG...]` for local commands. For a compound block with no prefixed commands, run the script once through `ai-hub run -- bash`. Keep a single runner per command tree.
+
 Contributor PR-start workflow — front-load the analysis a maintainer's
 adoption review will check, before any code is written. The gc-orchestrated
 mode of the `plan-implementation` skill: produces the same structured plan a
@@ -52,13 +54,13 @@ record initial state. Pure mechanism — the planning judgment is the skill's.
 ROOT_ID=$(gc bd mol current --json | jq -r '.molecule_id')
 REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || {
     echo "Not in a git repository — cannot plan."
-    gc bd close "$ROOT_ID" --reason "not a git checkout"
+    ai-hub run -- gc bd close "$ROOT_ID" --reason "not a git checkout"
     exit 1
 }
 cd "$REPO_ROOT"
 REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
-gh issue view {{issue}} --repo "$REPO" --json title,body,labels,comments,state
-gc bd update "$ROOT_ID" --notes "issue: {{issue}}
+ai-hub run -- gh issue view {{issue}} --repo "$REPO" --json title,body,labels,comments,state
+ai-hub run -- gc bd update "$ROOT_ID" --notes "issue: {{issue}}
 repo: $REPO
 repo_root: $REPO_ROOT
 status: in_progress"
@@ -84,18 +86,18 @@ reason and close the bead — do not proceed to planning:
 
 ```bash
 ROOT_ID=$(gc bd mol current --json | jq -r '.molecule_id')
-gc bd update "$ROOT_ID" --notes "status: blocked
+ai-hub run -- gc bd update "$ROOT_ID" --notes "status: blocked
 gate: <competing_pr | architectural_refactor>
 detail: <one-line: which PR / which refactor and why>"
 echo "[contributing-plan-implementation] BLOCKED — <gate>: <detail>"
-gc bd close "$ROOT_ID" --reason "<gate> for issue #{{issue}}"
+ai-hub run -- gc bd close "$ROOT_ID" --reason "<gate> for issue #{{issue}}"
 exit 0
 ```
 
 If neither gate fires, record clearance and proceed:
 
 ```bash
-gc bd update "$ROOT_ID" --notes "gates: cleared"
+ai-hub run -- gc bd update "$ROOT_ID" --notes "gates: cleared"
 ```
 
 **Exit criteria:** Both gates cleared (or the formula exited via a gate). Root-bead notes record gates: cleared.
@@ -120,7 +122,7 @@ ROOT_ID=$(gc bd mol current --json | jq -r '.molecule_id')
 mkdir -p .gc/contributing/plans
 PLAN_PATH=".gc/contributing/plans/issue-{{issue}}.md"
 # (write the plan-implementation skill's plan into $PLAN_PATH)
-gc bd update "$ROOT_ID" --notes "plan_path: $PLAN_PATH
+ai-hub run -- gc bd update "$ROOT_ID" --notes "plan_path: $PLAN_PATH
 plan_status: finalized
 status: complete"
 cat <<EOF
