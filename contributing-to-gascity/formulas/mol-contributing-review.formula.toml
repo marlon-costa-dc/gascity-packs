@@ -1,4 +1,6 @@
 description = """
+Use `ai-hub run -- COMMAND [ARG...]` for local commands. For a compound block with no prefixed commands, run the script once through `ai-hub run -- bash`. Keep a single runner per command tree.
+
 Pre-push codebase audit — verify a local gastownhall/gascity change against
 the project's actual quality bar before pushing. The gc-orchestrated mode of
 the `review` skill: produces the same audit a contributor's coding agent runs
@@ -7,8 +9,8 @@ dispatch it on a branch.
 
 Scope note: unlike the maintainer-side review of an incoming GitHub PR, this
 audits *your own local branch's diff* against the upstream main you're
-targeting — the mechanical gates (`make build` / `make check` /
-`make check-docs`) plus the B1-B36 codebase audit. It is read-only.
+targeting — the mechanical gates (`ai-hub run -- make build` / `ai-hub run -- make check` /
+`ai-hub run -- make check-docs`) plus the B1-B36 codebase audit. It is read-only.
 
 THIN WRAPPER. This formula is orchestration only. ALL audit standards — the
 mechanical gate set, the baseline-vs-regression classification, and the full
@@ -61,7 +63,7 @@ mechanism — the audit is the skill's job.
 ROOT_ID=$(gc bd mol current --json | jq -r '.molecule_id')
 REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || {
     echo "Not in a git repository — cannot run the codebase check."
-    gc bd close "$ROOT_ID" --reason "not a git checkout"
+    ai-hub run -- gc bd close "$ROOT_ID" --reason "not a git checkout"
     exit 1
 }
 cd "$REPO_ROOT"
@@ -73,7 +75,7 @@ if [ -z "$KEY" ]; then
 fi
 mkdir -p .gc/contributing/reviews
 REPORT_PATH=".gc/contributing/reviews/${KEY}.md"
-gc bd update "$ROOT_ID" --notes "base: ${BASE:-<skill-resolved upstream main>}
+ai-hub run -- gc bd update "$ROOT_ID" --notes "base: ${BASE:-<skill-resolved upstream main>}
 key: $KEY
 report_path: $REPORT_PATH
 status: in_progress"
@@ -102,7 +104,7 @@ all-green or minors-only result is `approve`. Record it:
 ```bash
 ROOT_ID=$(gc bd mol current --json | jq -r '.molecule_id')
 VERDICT="<block | request_changes | approve>"
-gc bd update "$ROOT_ID" --notes "verdict: $VERDICT
+ai-hub run -- gc bd update "$ROOT_ID" --notes "verdict: $VERDICT
 status: report_written"
 ```
 
@@ -127,8 +129,8 @@ cat <<EOF
 [contributing-review]   Verdict: $VERDICT
 [contributing-review]   Path: $REPORT_PATH
 EOF
-gc bd update "$ROOT_ID" --notes "status: complete"
-gc bd close "$ROOT_ID" --reason "contributor codebase review written: $REPORT_PATH"
+ai-hub run -- gc bd update "$ROOT_ID" --notes "status: complete"
+ai-hub run -- gc bd close "$ROOT_ID" --reason "contributor codebase review written: $REPORT_PATH"
 ```
 
 **Exit criteria:** Report path + verdict printed, root bead closed with status:complete.

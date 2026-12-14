@@ -1,6 +1,6 @@
 ---
 name: plan-implementation
-description: Plan the implementation for a gastownhall/gascity issue before writing code — front-loading the analysis a maintainer's adoption review will check. Runs the competing-PR and architectural-refactor gates (don't start work that's already in flight or about to be superseded), maps blast radius (Phase 2), aligns the plan to repo conventions and the right test tier, and applies the design-capture discipline (land architectural work with an engdocs/design artifact). Produces a structured plan and the B-rule convention-trigger checklist. Self-contained — git + gh + the sibling skills, no internal tooling. Use when starting a new fix/feature branch.
+description: Plan the implementation for a gastownhall/gascity issue before writing code — front-loading the analysis a maintainer's adoption review will check. Runs the competing-PR and architectural-refactor gates (don't start work that's already in flight or about to be superseded), maps blast radius (Phase 2), aligns the plan to repo conventions and the right test tier, and applies the design-capture discipline (land architectural work with an engdocs/design artifact). Produces a structured plan and the B-rule convention-trigger checklist. Local commands use AI Hub with the FLEXT Infra runner. Use when starting a new fix/feature branch.
 ---
 
 # Plan the Implementation
@@ -22,9 +22,9 @@ confirm it.**
 Read the issue; extract what's broken, where it lives, why it matters.
 
 ```bash
-gh issue view <number> --repo gastownhall/gascity --json title,body,labels,comments
-gh issue list --repo gastownhall/gascity --search "<keywords>" --state all --limit 10
-gh pr list   --repo gastownhall/gascity --search "<keywords>" --state all --limit 10
+ai-hub run -- gh issue view <number> --repo gastownhall/gascity --json title,body,labels,comments
+ai-hub run -- gh issue list --repo gastownhall/gascity --search "<keywords>" --state all --limit 10
+ai-hub run -- gh pr list   --repo gastownhall/gascity --search "<keywords>" --state all --limit 10
 ```
 
 ### Competing-PR gate (BLOCKING)
@@ -33,8 +33,8 @@ Before anything else, check whether an open PR already targets this issue, or
 whether it's already fixed:
 
 ```bash
-gh pr list   --repo gastownhall/gascity --state open --search "<issue number>" --json number,title,author,createdAt
-gh issue view <number> --repo gastownhall/gascity --json state
+ai-hub run -- gh pr list   --repo gastownhall/gascity --state open --search "<issue number>" --json number,title,author,createdAt
+ai-hub run -- gh issue view <number> --repo gastownhall/gascity --json state
 ```
 
 **If a competing PR exists or the issue is closed, STOP.** Pick a different issue
@@ -56,10 +56,10 @@ grep -lE "^\| Status \|.*\b(Accepted|Implementing|Implemented)\b" engdocs/design
 # Open maintainer PRs consolidating your target area (substitute a keyword
 # from the subsystem you're touching; skim hits for any that unify/refactor/
 # supersede it):
-gh pr list --repo gastownhall/gascity --state open --search "<your-subsystem-keyword> in:title" --json number,title
+ai-hub run -- gh pr list --repo gastownhall/gascity --state open --search "<your-subsystem-keyword> in:title" --json number,title
 
 # Recently-merged PRs that used "Supersedes" (the area is being consolidated):
-gh pr list --repo gastownhall/gascity --state merged --search "supersedes in:body" --limit 5 --json number,title
+ai-hub run -- gh pr list --repo gastownhall/gascity --state merged --search "supersedes in:body" --limit 5 --json number,title
 ```
 
 **If your area has an Accepted/Implementing design doc OR an open consolidation
@@ -110,8 +110,8 @@ Verify the plan follows these patterns before writing code:
 ### Branch setup
 
 ```bash
-git fetch origin
-git checkout -b <prefix>/<issue-number>-<short-desc> origin/main
+ai-hub run -- git fetch origin
+ai-hub run -- git checkout -b <prefix>/<issue-number>-<short-desc> origin/main
 # prefix: fix/ feat/ refactor/ docs/
 ```
 

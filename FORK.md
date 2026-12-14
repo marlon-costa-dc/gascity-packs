@@ -1,5 +1,10 @@
 # Datacosmos fork workflow
 
+Local Datacosmos agents invoke commands with `ai-hub run -- COMMAND [ARG...]`.
+Install AI Hub with the FLEXT Infra runner before using the local review
+skills and shipping molecules. The runner selects the platform backend and
+warns when kernel resource limits are unavailable.
+
 This fork publishes qualified Gas City packs for Datacosmos from `dc-use`.
 The upstream project owns the pack code; the fork carries only changes with
 a current downstream consumer.

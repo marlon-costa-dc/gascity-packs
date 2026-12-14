@@ -1,4 +1,6 @@
 description = """
+Use `ai-hub run -- COMMAND [ARG...]` for local commands. For a compound block with no prefixed commands, run the script once through `ai-hub run -- bash`. Keep a single runner per command tree.
+
 Pre-push gate for outgoing PRs. Runs three stages — simplify, iterate
 self-review until clean, mechanical contributor checks — and produces a
 combined readiness report. **STOPS at the report.** Does NOT push, does
@@ -47,7 +49,7 @@ default = "false"
 id = "intake"
 title = "Resolve branch and prepare report path"
 description = """
-Confirm we're in a git repo, resolve the branch, and prepare workspace.
+Run the following preparation block as a single script through `ai-hub run -- bash`. Resolve the branch and prepare the workspace.
 
 ```bash
 ROOT_ID=$(gc bd mol current --json | jq -r '.molecule_id')
@@ -123,7 +125,7 @@ Apply changes in-place (small commits OK):
 
 ```bash
 # After each simplification commit:
-git diff --stat HEAD~1 HEAD
+ai-hub run -- git diff --stat HEAD~1 HEAD
 ```
 
 Verify the build still passes:
@@ -131,15 +133,15 @@ Verify the build still passes:
 ```bash
 # The exact build command depends on the repo's stack. Try in order:
 if [ -f Makefile ] && grep -q "^build:" Makefile; then
-    make build
+    ai-hub run -- make build
 elif [ -f go.mod ]; then
-    go build ./...
+    ai-hub run -- go build ./...
 elif [ -f package.json ] && [ -f tsconfig.json ]; then
-    npx tsc --noEmit
+    ai-hub run -- npx tsc --noEmit
 elif [ -f Cargo.toml ]; then
-    cargo build
+    ai-hub run -- cargo build
 elif [ -f setup.py ] || [ -f pyproject.toml ]; then
-    python -c "import compileall; compileall.compile_dir('.', quiet=1)"
+    ai-hub run -- python -c "import compileall; compileall.compile_dir('.', quiet=1)"
 fi
 ```
 
@@ -154,7 +156,7 @@ Record stage outcome:
 
 ```bash
 ROOT_ID=$(gc bd mol current --json | jq -r '.molecule_id')
-gc bd update "$ROOT_ID" --notes "simplify: <complete | reverted | skipped>
+ai-hub run -- gc bd update "$ROOT_ID" --notes "simplify: <complete | reverted | skipped>
 simplify_commits: <sha1>,<sha2>,..."
 ```
 
@@ -183,7 +185,7 @@ The loop:
 
    ```bash
    ROOT_ID=$(gc bd mol current --json | jq -r '.molecule_id')
-   git diff origin/main..HEAD > "/tmp/pr-ship-${BRANCH//\\//-}-iter${ITER_N}.patch"
+   ai-hub run -- git diff origin/main..HEAD > "/tmp/pr-ship-${BRANCH//\\//-}-iter${ITER_N}.patch"
    ```
 
 2. Spawn the reviewer panel in a SINGLE message with parallel Agent
@@ -239,7 +241,7 @@ Record per-iteration state:
 
 ```bash
 ITER_N=<1|2|3>
-gc bd update "$ROOT_ID" --notes "review_iter_$ITER_N: blockers=<n>, majors=<n>, minors=<n>
+ai-hub run -- gc bd update "$ROOT_ID" --notes "review_iter_$ITER_N: blockers=<n>, majors=<n>, minors=<n>
 review_panel_$ITER_N: <reviewers run>; dropped=<n high-severity flags refuted in synthesis>
 review_fix_commits_$ITER_N: <sha>,<sha>,..."
 ```
@@ -247,7 +249,7 @@ review_fix_commits_$ITER_N: <sha>,<sha>,..."
 After convergence (or 3-iter cap):
 
 ```bash
-gc bd update "$ROOT_ID" --notes "review_status: <converged | not_converged>
+ai-hub run -- gc bd update "$ROOT_ID" --notes "review_status: <converged | not_converged>
 review_final: blockers=<n>, majors=<n>, minors=<n>"
 ```
 
@@ -273,11 +275,11 @@ GATES_FAILED=""
 
 ```bash
 if [ -f Makefile ] && grep -q "^build:" Makefile; then
-    make build && GATES_PASSED="$GATES_PASSED build" || GATES_FAILED="$GATES_FAILED build"
+    ai-hub run -- make build && GATES_PASSED="$GATES_PASSED build" || GATES_FAILED="$GATES_FAILED build"
 elif [ -f go.mod ]; then
-    go build ./... && GATES_PASSED="$GATES_PASSED build" || GATES_FAILED="$GATES_FAILED build"
+    ai-hub run -- go build ./... && GATES_PASSED="$GATES_PASSED build" || GATES_FAILED="$GATES_FAILED build"
 elif [ -f package.json ] && [ "$(jq -r '.scripts.build // ""' package.json 2>/dev/null)" != "" ]; then
-    npm run build && GATES_PASSED="$GATES_PASSED build" || GATES_FAILED="$GATES_FAILED build"
+    ai-hub run -- npm run build && GATES_PASSED="$GATES_PASSED build" || GATES_FAILED="$GATES_FAILED build"
 fi
 ```
 
@@ -285,9 +287,9 @@ fi
 
 ```bash
 if [ -f Makefile ] && grep -q "^lint:" Makefile; then
-    make lint && GATES_PASSED="$GATES_PASSED lint" || GATES_FAILED="$GATES_FAILED lint"
+    ai-hub run -- make lint && GATES_PASSED="$GATES_PASSED lint" || GATES_FAILED="$GATES_FAILED lint"
 elif [ -f go.mod ]; then
-    go vet ./... && GATES_PASSED="$GATES_PASSED vet" || GATES_FAILED="$GATES_FAILED vet"
+    ai-hub run -- go vet ./... && GATES_PASSED="$GATES_PASSED vet" || GATES_FAILED="$GATES_FAILED vet"
 fi
 ```
 
@@ -295,9 +297,9 @@ fi
 
 ```bash
 if [ -f Makefile ] && grep -q "^test:" Makefile; then
-    make test && GATES_PASSED="$GATES_PASSED test" || GATES_FAILED="$GATES_FAILED test"
+    ai-hub run -- make test && GATES_PASSED="$GATES_PASSED test" || GATES_FAILED="$GATES_FAILED test"
 elif [ -f go.mod ]; then
-    go test ./... && GATES_PASSED="$GATES_PASSED test" || GATES_FAILED="$GATES_FAILED test"
+    ai-hub run -- go test ./... && GATES_PASSED="$GATES_PASSED test" || GATES_FAILED="$GATES_FAILED test"
 fi
 ```
 
@@ -309,8 +311,8 @@ if grep -q "^check-docs:" Makefile 2>/dev/null; then
     DEFAULT_BRANCH=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null) || DEFAULT_BRANCH=""
     if [ -n "$DEFAULT_BRANCH" ]; then
         # Only if docs were touched on this branch vs. its base.
-        if git diff --name-only "$DEFAULT_BRANCH..HEAD" | grep -qE "\\.md$|/docs/"; then
-            make check-docs && GATES_PASSED="$GATES_PASSED docs" || GATES_FAILED="$GATES_FAILED docs"
+        if ai-hub run -- git diff --name-only "$DEFAULT_BRANCH..HEAD" | grep -qE "\\.md$|/docs/"; then
+            ai-hub run -- make check-docs && GATES_PASSED="$GATES_PASSED docs" || GATES_FAILED="$GATES_FAILED docs"
         fi
     fi
     # If no default branch is resolvable (no origin remote, detached, etc.)
@@ -321,7 +323,7 @@ fi
 Record outcomes:
 
 ```bash
-gc bd update "$ROOT_ID" --notes "gates_passed:$GATES_PASSED
+ai-hub run -- gc bd update "$ROOT_ID" --notes "gates_passed:$GATES_PASSED
 gates_failed:$GATES_FAILED"
 ```
 
@@ -400,7 +402,7 @@ Decide verdict mechanically:
 ```bash
 VERDICT="<READY | BLOCKED>"
 BLOCKERS="<one-line summary of what blocks, or 'none'>"
-gc bd update "$ROOT_ID" --notes "readiness: $VERDICT
+ai-hub run -- gc bd update "$ROOT_ID" --notes "readiness: $VERDICT
 blockers: $BLOCKERS
 status: complete"
 echo "[ship] Pipeline complete for branch $BRANCH"

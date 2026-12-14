@@ -1,4 +1,6 @@
 description = """
+Use `ai-hub run -- COMMAND [ARG...]` for local commands. For a compound block with no prefixed commands, run the script once through `ai-hub run -- bash`. Keep a single runner per command tree.
+
 PR start workflow — front-load the analysis a maintainer's adoption review
 will check, before any code is written.
 
@@ -47,7 +49,7 @@ Establish working state and read the issue.
 ROOT_ID=$(gc bd mol current --json | jq -r '.molecule_id')
 REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || {
     echo "Not in a git repository — cannot plan."
-    gc bd close "$ROOT_ID" --reason "not a git checkout"
+    ai-hub run -- gc bd close "$ROOT_ID" --reason "not a git checkout"
     exit 1
 }
 cd "$REPO_ROOT"
@@ -56,7 +58,7 @@ REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
 
 **2. Read the issue:**
 ```bash
-gh issue view {{issue}} --repo "$REPO" --json title,body,labels,comments,state
+ai-hub run -- gh issue view {{issue}} --repo "$REPO" --json title,body,labels,comments,state
 ```
 
 If the state is `CLOSED`, the work may already be done — surface this and
@@ -65,7 +67,7 @@ so a single record of the issue + closure ends up in bead notes.
 
 **3. Record initial state in root-bead notes:**
 ```bash
-gc bd update "$ROOT_ID" --notes "issue: {{issue}}
+ai-hub run -- gc bd update "$ROOT_ID" --notes "issue: {{issue}}
 repo: $REPO
 repo_root: $REPO_ROOT
 status: in_progress"
@@ -215,7 +217,7 @@ fixed for, reintroduced one layer down.
 ```bash
 REASON="covering PR exists or issue already closed"
 DETAIL="$COVERING_PRS"
-gc bd update "$ROOT_ID" --notes "status: blocked
+ai-hub run -- gc bd update "$ROOT_ID" --notes "status: blocked
 gate: competing_pr
 detail: $DETAIL
 issue_state: $ISSUE_STATE"
@@ -223,7 +225,7 @@ echo "[pr-plan] BLOCKED — $REASON"
 echo "[pr-plan]   Detail: $DETAIL"
 echo "[pr-plan]   Caller options: pivot to a different issue, review the"
 echo "[pr-plan]                   covering PR, or coordinate with author."
-gc bd close "$ROOT_ID" --reason "$REASON"
+ai-hub run -- gc bd close "$ROOT_ID" --reason "$REASON"
 exit 0
 ```
 
@@ -233,7 +235,7 @@ tell "checked, not covered" from "never checked":
 
 ```bash
 MENTIONS=$(echo "$CANDIDATE_PRS" | jq -c '[.[] | {number, title}]')
-gc bd update "$ROOT_ID" --notes "gate: competing_pr
+ai-hub run -- gc bd update "$ROOT_ID" --notes "gate: competing_pr
 result: pass
 mentioning_prs: $MENTIONS"
 echo "[pr-plan] Gate 1 pass — no open PR covers {{issue}}."
@@ -283,7 +285,7 @@ The agent uses semantic judgment to decide whether any of these signals
 genuinely overlaps the issue's area. **If the agent determines yes:**
 
 ```bash
-gc bd update "$ROOT_ID" --notes "status: blocked
+ai-hub run -- gc bd update "$ROOT_ID" --notes "status: blocked
 gate: architectural_refactor
 active_docs: $ACTIVE_DOCS
 consolidations: $CONSOLIDATIONS
@@ -294,14 +296,14 @@ echo "[pr-plan]   Caller options: a) point-fix the refactor can absorb"
 echo "[pr-plan]                   (ask in the issue first);"
 echo "[pr-plan]                   b) wait for refactor + rebase;"
 echo "[pr-plan]                   c) pivot to an issue outside the area."
-gc bd close "$ROOT_ID" --reason "active refactor in area"
+ai-hub run -- gc bd close "$ROOT_ID" --reason "active refactor in area"
 exit 0
 ```
 
 If neither gate triggers, record clearance and proceed:
 
 ```bash
-gc bd update "$ROOT_ID" --notes "gates: cleared"
+ai-hub run -- gc bd update "$ROOT_ID" --notes "gates: cleared"
 ```
 
 **Exit criteria:** Both gates cleared (or formula already exited via gate
@@ -320,21 +322,21 @@ For each function or symbol the change will touch:
 
 ```bash
 # Direct callers in the codebase:
-git grep -n "FuncName"                  # all references
+ai-hub run -- git grep -n "FuncName"                  # all references
 grep -rn "FuncName(" .                  # invocation sites
-git log --oneline --all -S "FuncName"   # historical usage
+ai-hub run -- git log --oneline --all -S "FuncName"   # historical usage
 ```
 
 For each config struct field touched:
 
 ```bash
-git grep -n "FieldName"
+ai-hub run -- git grep -n "FieldName"
 ```
 
 For each file that will be modified:
 
 ```bash
-git log --oneline -20 -- <file>
+ai-hub run -- git log --oneline -20 -- <file>
 ls "$(dirname <file>)"
 ```
 
@@ -350,7 +352,7 @@ Save the analysis as a heredoc into the bead notes for downstream steps:
 
 ```bash
 ROOT_ID=$(gc bd mol current --json | jq -r '.molecule_id')
-gc bd update "$ROOT_ID" --notes "blast_radius: <one-line summary>"
+ai-hub run -- gc bd update "$ROOT_ID" --notes "blast_radius: <one-line summary>"
 ```
 
 **Exit criteria:** Blast-radius summary recorded in root-bead notes.
@@ -384,7 +386,7 @@ cues:**
 
 ```bash
 REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
-gh pr list --repo "$REPO" --state merged --limit 5 \\
+ai-hub run -- gh pr list --repo "$REPO" --state merged --limit 5 \\
     --search "<file path>" --json number,title,url
 ```
 
@@ -460,7 +462,7 @@ Branch prefixes: `fix/`, `feat/`, `refactor/`, `docs/`, `test/`,
 After writing the file:
 
 ```bash
-gc bd update "$ROOT_ID" --notes "plan_path: $PLAN_PATH
+ai-hub run -- gc bd update "$ROOT_ID" --notes "plan_path: $PLAN_PATH
 plan_status: draft"
 ```
 
@@ -556,7 +558,7 @@ After the audit, mark the plan finalized:
 ```bash
 ROOT_ID=$(gc bd mol current --json | jq -r '.molecule_id')
 PLAN_PATH=".gc/pr-pipeline/plans/issue-{{issue}}.md"
-gc bd update "$ROOT_ID" --notes "plan_status: finalized
+ai-hub run -- gc bd update "$ROOT_ID" --notes "plan_status: finalized
 themes_audit: complete"
 ```
 

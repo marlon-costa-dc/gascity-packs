@@ -1,4 +1,6 @@
 description = """
+Use `ai-hub run -- COMMAND [ARG...]` for local commands. For a compound block with no prefixed commands, run the script once through `ai-hub run -- bash`. Keep a single runner per command tree.
+
 Outgoing-PR self-review against an 11-category scorecard. Run this
 against your own PR (or current branch's draft PR) before requesting
 external review. The goal: catch the structural and correctness defects
@@ -71,10 +73,10 @@ flight, and monitoring reads false stalls.
 
 ```bash
 ROOT_ID=$(gc bd mol current --json | jq -r '.molecule_id')
-gc bd update "$ROOT_ID" --claim
+ai-hub run -- gc bd update "$ROOT_ID" --claim
 REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || {
     echo "Not in a git repository — cannot review PR."
-    gc bd close "$ROOT_ID" --reason "not a git checkout"
+    ai-hub run -- gc bd close "$ROOT_ID" --reason "not a git checkout"
     exit 1
 }
 cd "$REPO_ROOT"
@@ -90,7 +92,7 @@ Parse `{{pr}}`:
 Fetch metadata:
 
 ```bash
-gh pr view <N> --repo <repo> --json \\
+ai-hub run -- gh pr view <N> --repo <repo> --json \\
   number,title,body,author,baseRefName,headRefName,additions,deletions,\\
   changedFiles,mergeable,url,state,labels
 ```
@@ -110,8 +112,8 @@ case "$PR_LINES" in
     ''|*[!0-9]*)
         echo "Could not read PR size ('$PR_LINES'), refusing rather than"
         echo "reviewing on an unknown budget. An unreadable size is not zero."
-        gc bd update "$ROOT_ID" --notes "verdict: too_large"
-        gc bd close "$ROOT_ID" --reason "PR size unreadable; refused without reviewing"
+        ai-hub run -- gc bd update "$ROOT_ID" --notes "verdict: too_large"
+        ai-hub run -- gc bd close "$ROOT_ID" --reason "PR size unreadable; refused without reviewing"
         exit 0 ;;
 esac
 MAX_LINES="{{max_diff_lines}}"
@@ -122,8 +124,8 @@ MAX_LINES="{{max_diff_lines}}"
 case "$MAX_LINES" in
     ''|*[!0-9]*)
         echo "max_diff_lines is not a non-negative integer ('$MAX_LINES'), refusing."
-        gc bd update "$ROOT_ID" --notes "verdict: too_large"
-        gc bd close "$ROOT_ID" --reason "max_diff_lines malformed; refused without reviewing"
+        ai-hub run -- gc bd update "$ROOT_ID" --notes "verdict: too_large"
+        ai-hub run -- gc bd close "$ROOT_ID" --reason "max_diff_lines malformed; refused without reviewing"
         exit 0 ;;
 esac
 if [ "$MAX_LINES" -ne 0 ] && [ "$PR_LINES" -gt "$MAX_LINES" ]; then
@@ -147,12 +149,12 @@ unchanged cannot succeed and costs the same budget again. Either split the
 PR, review a subset of paths, or re-sling with a deliberately raised
 --var max_diff_lines=<new-limit>.
 EOF
-    gc bd update "$ROOT_ID" --notes "verdict: too_large
+    ai-hub run -- gc bd update "$ROOT_ID" --notes "verdict: too_large
 status: refused
 refused_lines: $PR_LINES
 refused_limit: $MAX_LINES
 report_path: $REPORT_PATH"
-    gc bd close "$ROOT_ID" --reason "diff over max_diff_lines; refused before spending, do not retry unchanged"
+    ai-hub run -- gc bd close "$ROOT_ID" --reason "diff over max_diff_lines; refused before spending, do not retry unchanged"
     exit 0
 fi
 ```
@@ -173,8 +175,8 @@ says so rather than implying the PR is clean.
 Fetch the diff:
 
 ```bash
-gh pr diff <N> --repo <repo> > /tmp/pr-<N>.diff
-gh pr view <N> --repo <repo> --json files --jq '.files[].path' > /tmp/pr-<N>.files
+ai-hub run -- gh pr diff <N> --repo <repo> > /tmp/pr-<N>.diff
+ai-hub run -- gh pr view <N> --repo <repo> --json files --jq '.files[].path' > /tmp/pr-<N>.files
 ```
 
 The size check above read the PR's metadata; the fetch above read the PR's
@@ -188,12 +190,12 @@ DIFF_LINES=$(wc -l < /tmp/pr-<N>.diff)
 MAX_LINES="{{max_diff_lines}}"
 if [ "$MAX_LINES" -ne 0 ] && [ "$DIFF_LINES" -gt "$MAX_LINES" ]; then
     rm -f /tmp/pr-<N>.diff
-    gc bd update "$ROOT_ID" --notes "verdict: too_large
+    ai-hub run -- gc bd update "$ROOT_ID" --notes "verdict: too_large
 status: refused
 refused_lines: $DIFF_LINES
 refused_limit: $MAX_LINES
 refused_at: post_fetch"
-    gc bd close "$ROOT_ID" --reason "diff grew past max_diff_lines between the size check and the fetch; refused before reading, do not retry unchanged"
+    ai-hub run -- gc bd close "$ROOT_ID" --reason "diff grew past max_diff_lines between the size check and the fetch; refused before reading, do not retry unchanged"
     exit 0
 fi
 ```
@@ -205,7 +207,7 @@ Prepare the report path:
 ```bash
 mkdir -p .gc/pr-pipeline/reviews
 REPORT_PATH=".gc/pr-pipeline/reviews/pr-<N>.md"
-gc bd update "$ROOT_ID" --notes "pr: <N>
+ai-hub run -- gc bd update "$ROOT_ID" --notes "pr: <N>
 repo: <repo>
 report_path: $REPORT_PATH
 status: in_progress"
@@ -419,7 +421,7 @@ Compute the verdict mechanically from finding counts:
 ROOT_ID=$(gc bd mol current --json | jq -r '.molecule_id')
 # After writing the report, set verdict in bead notes
 VERDICT="<block | request_changes | approve>"
-gc bd update "$ROOT_ID" --notes "verdict: $VERDICT
+ai-hub run -- gc bd update "$ROOT_ID" --notes "verdict: $VERDICT
 status: complete"
 echo "[pr-review] Review complete for PR <N>"
 echo "[pr-review]   Verdict: $VERDICT"

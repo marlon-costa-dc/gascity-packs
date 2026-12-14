@@ -1,4 +1,6 @@
 description = """
+Use `ai-hub run -- COMMAND [ARG...]` for local commands. For a compound block with no prefixed commands, run the script once through `ai-hub run -- bash`. Keep a single runner per command tree.
+
 Pre-push fine-tune gate for a gastownhall/gascity contributor PR. The
 gc-orchestrated mode of the `fine-tune` skill: runs the skill's staged self-review
 pipeline (design-capture gate, simplify, self-review until clean, optional
@@ -56,14 +58,14 @@ skill's job.
 ROOT_ID=$(gc bd mol current --json | jq -r '.molecule_id')
 REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || {
     echo "Not in a git repository — cannot fine-tune."
-    gc bd close "$ROOT_ID" --reason "not a git checkout"
+    ai-hub run -- gc bd close "$ROOT_ID" --reason "not a git checkout"
     exit 1
 }
 cd "$REPO_ROOT"
 BRANCH="{{branch}}"
 [ -z "$BRANCH" ] && BRANCH=$(git branch --show-current)
 if [ -z "$BRANCH" ] || [ "$BRANCH" = "HEAD" ]; then
-    gc bd close "$ROOT_ID" --reason "no branch resolved"
+    ai-hub run -- gc bd close "$ROOT_ID" --reason "no branch resolved"
     exit 1
 fi
 # Resolve the default branch locally. `|| echo "main"` on the old
@@ -78,13 +80,13 @@ fi
 [ -n "$DEFAULT" ] || DEFAULT=main
 if [ "$BRANCH" = "$DEFAULT" ] || [ "$BRANCH" = "main" ] || [ "$BRANCH" = "master" ]; then
     echo "Cannot fine-tune from default branch ($BRANCH). Create a feature branch first."
-    gc bd close "$ROOT_ID" --reason "on default branch"
+    ai-hub run -- gc bd close "$ROOT_ID" --reason "on default branch"
     exit 1
 fi
 mkdir -p .gc/contributing/fine-tune
 SAFE=$(echo "$BRANCH" | tr '/' '_')
 REPORT_PATH=".gc/contributing/fine-tune/${SAFE}.md"
-gc bd update "$ROOT_ID" --notes "branch: $BRANCH
+ai-hub run -- gc bd update "$ROOT_ID" --notes "branch: $BRANCH
 report_path: $REPORT_PATH
 status: in_progress"
 ```
@@ -112,7 +114,7 @@ Record the readiness verdict the skill produces:
 ROOT_ID=$(gc bd mol current --json | jq -r '.molecule_id')
 READINESS="<ready | blocked>"
 BLOCKERS="<one-line summary of what blocks, or 'none'>"
-gc bd update "$ROOT_ID" --notes "readiness: $READINESS
+ai-hub run -- gc bd update "$ROOT_ID" --notes "readiness: $READINESS
 blockers: $BLOCKERS
 status: report_written"
 ```
@@ -139,8 +141,8 @@ cat <<EOF
 [contributing-fine-tune]   Path: $REPORT_PATH
 [contributing-fine-tune] STOP — push and PR open are the caller's call, not this formula's.
 EOF
-gc bd update "$ROOT_ID" --notes "status: complete"
-gc bd close "$ROOT_ID" --reason "contributor fine-tune report written: $REPORT_PATH"
+ai-hub run -- gc bd update "$ROOT_ID" --notes "status: complete"
+ai-hub run -- gc bd close "$ROOT_ID" --reason "contributor fine-tune report written: $REPORT_PATH"
 ```
 
 **Critical:** This formula MUST NOT run `git push` or `gh pr create` under

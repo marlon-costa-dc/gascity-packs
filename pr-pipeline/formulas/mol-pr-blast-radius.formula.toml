@@ -1,4 +1,6 @@
 description = """
+Use `ai-hub run -- COMMAND [ARG...]` for local commands. For a compound block with no prefixed commands, run the script once through `ai-hub run -- bash`. Keep a single runner per command tree.
+
 Blast-radius mapping — describe the impact surface of a proposed code
 change without making any modifications. The output drives test-plan
 decisions and surfaces architectural risk a reviewer would flag.
@@ -55,7 +57,7 @@ targets.
 ROOT_ID=$(gc bd mol current --json | jq -r '.molecule_id')
 REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || {
     echo "Not in a git repository — cannot map blast radius."
-    gc bd close "$ROOT_ID" --reason "not a git checkout"
+    ai-hub run -- gc bd close "$ROOT_ID" --reason "not a git checkout"
     exit 1
 }
 cd "$REPO_ROOT"
@@ -78,7 +80,7 @@ if [ -z "$KEY" ]; then
 fi
 mkdir -p .gc/pr-pipeline/blast-radius
 REPORT_PATH=".gc/pr-pipeline/blast-radius/${KEY}.md"
-gc bd update "$ROOT_ID" --notes "scope: {{scope}}
+ai-hub run -- gc bd update "$ROOT_ID" --notes "scope: {{scope}}
 key: $KEY
 report_path: $REPORT_PATH
 status: in_progress"
@@ -100,10 +102,10 @@ grep -rn "SymbolName(" --include="*.go" --include="*.ts" --include="*.tsx" \\
                        --include="*.py" --include="*.rs" --include="*.kt" .
 
 # All references (assignments, type usages, etc.)
-git grep -n "SymbolName"
+ai-hub run -- git grep -n "SymbolName"
 
 # Historical usage — how the symbol has been added, removed, or moved
-git log --oneline --all -S "SymbolName" | head -30
+ai-hub run -- git log --oneline --all -S "SymbolName" | head -30
 
 # Test references
 grep -rn "SymbolName" --include="*_test.*" --include="*.test.*" .
@@ -113,7 +115,7 @@ For each modified file, find:
 
 ```bash
 # Recent change history on the file
-git log --oneline -20 -- <file>
+ai-hub run -- git log --oneline -20 -- <file>
 
 # Sibling files in the same directory (often share invariants)
 ls "$(dirname <file>)"
@@ -136,13 +138,13 @@ For any configuration struct field (or env var) the change touches:
 
 ```bash
 # All read sites
-git grep -n "FieldName"
+ai-hub run -- git grep -n "FieldName"
 
 # Reload paths — if reload exists, ensure changes flow through
-git grep -n "reload\\|Reload" | head -20
+ai-hub run -- git grep -n "reload\\|Reload" | head -20
 
 # API surface — if a config field is exposed via REST/RPC, check both ends
-git grep -n "OpenAPI\\|openapi.json" | head -10
+ai-hub run -- git grep -n "OpenAPI\\|openapi.json" | head -10
 ```
 
 Capture the **layer chain**:
@@ -171,7 +173,7 @@ boundaries needs reasoning about race safety.
 
 ```bash
 # Goroutine usage on the symbol's call paths
-git grep -n "go FuncName\\|go func" | head -20
+ai-hub run -- git grep -n "go FuncName\\|go func" | head -20
 
 # Mutex / atomic usage in the touched files
 grep -n "sync\\.\\|atomic\\." <touched-files>
@@ -254,7 +256,7 @@ After writing, mark complete:
 
 ```bash
 ROOT_ID=$(gc bd mol current --json | jq -r '.molecule_id')
-gc bd update "$ROOT_ID" --notes "status: complete"
+ai-hub run -- gc bd update "$ROOT_ID" --notes "status: complete"
 echo "[blast-radius] Complete for: {{scope}}"
 echo "[blast-radius]   Path: $REPORT_PATH"
 ```

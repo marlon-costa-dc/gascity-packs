@@ -1,6 +1,6 @@
 ---
 name: start-contribution
-description: Entry router for contributing to gastownhall/gascity — start here. Decides which step of the contributor lifecycle the user is on and dispatches the right skill, then walks the rest (plan the implementation, which maps blast radius as its Phase 2, and fine-tune the diff, which reviews it as its final gate). Use when someone wants to contribute to Gas City and you must route them to the correct step. Self-contained — every step is a skill in this pack with Gas City's actual standards baked in — no internal tooling, no sibling pack. For a city operator dispatching the lifecycle to transient workers, see orchestrate-contribution instead.
+description: Entry router for contributing to gastownhall/gascity — start here. Decides which step of the contributor lifecycle the user is on and dispatches the right skill, then walks the rest (plan the implementation, which maps blast radius as its Phase 2, and fine-tune the diff, which reviews it as its final gate). Use when someone wants to contribute to Gas City and you must route them to the correct step. Local commands use AI Hub with the FLEXT Infra runner. For a city operator dispatching the lifecycle to transient workers, see orchestrate-contribution instead.
 ---
 
 # Start a Contribution to Gas City
@@ -111,9 +111,7 @@ contributor's call.**
 
 ## Notes
 
-- The whole pack is self-contained — no `[imports.*]`, no internal agents, no
-  maintainer-only tooling. If you can read these skills and run `git`/`gh`, you
-  have everything.
+- Local commands require AI Hub, FLEXT Infra, Git and the GitHub CLI.
 - This is the gas-city-specific lifecycle. A city wanting generic contributor
   discipline without Gas City's particular standards can use the `pr-pipeline`
   pack instead; this pack bakes those standards in.

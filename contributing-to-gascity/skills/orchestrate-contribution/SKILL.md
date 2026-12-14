@@ -97,13 +97,13 @@ When a dispatched step finishes, the worker has recorded its outcome in the
 
 ```bash
 # Branch A, step 1a — triage into a work-queue
-gc sling <rig>/<agent> mol-contributing-find-work --formula
+ai-hub run -- gc sling <rig>/<agent> mol-contributing-find-work --formula
 
 # Step 2 — plan the chosen issue (GATE 1 produced issue number N)
-gc sling <rig>/<agent> mol-contributing-plan-implementation --formula --var issue=N
+ai-hub run -- gc sling <rig>/<agent> mol-contributing-plan-implementation --formula --var issue=N
 
 # Step 3 — fine-tune the implemented branch
-gc sling <rig>/<agent> mol-contributing-fine-tune --formula
+ai-hub run -- gc sling <rig>/<agent> mol-contributing-fine-tune --formula
 ```
 
 Branch B (own issue) has **no formula** — issue authoring sits upstream of the PR

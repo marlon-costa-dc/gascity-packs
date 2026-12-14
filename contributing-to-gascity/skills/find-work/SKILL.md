@@ -1,6 +1,6 @@
 ---
 name: find-work
-description: Find a good gastownhall/gascity issue to work on as an external contributor. Scans open issues, classifies them into actionability tiers (grab now / good candidate / investigate / skip), and — critically — detects competing PRs and maintainer-decision gates so you don't pick an issue that's already in flight or that needs a maintainer's product/design call before any PR is realistic. Self-contained — plain gh queries you run yourself, no internal tooling. Use when you want to contribute but don't have a specific bug in mind yet.
+description: Find a good gastownhall/gascity issue to work on as an external contributor. Scans open issues, classifies them into actionability tiers (grab now / good candidate / investigate / skip), and — critically — detects competing PRs and maintainer-decision gates so you don't pick an issue that's already in flight or that needs a maintainer's product/design call before any PR is realistic. Local commands use AI Hub with the FLEXT Infra runner. Use when you want to contribute but don't have a specific bug in mind yet.
 ---
 
 # Find Work
@@ -19,11 +19,11 @@ a ranked list and a single recommended pick.
 
 ```bash
 # Open issues, richest fields first
-gh issue list --repo gastownhall/gascity --state open --limit 100 \
+ai-hub run -- gh issue list --repo gastownhall/gascity --state open --limit 100 \
   --json number,title,labels,assignees,milestone,createdAt,updatedAt,comments
 
 # Open PRs (to cross-reference against issues)
-gh pr list --repo gastownhall/gascity --state open --limit 100 \
+ai-hub run -- gh pr list --repo gastownhall/gascity --state open --limit 100 \
   --json number,title,body,author,createdAt
 ```
 
@@ -39,11 +39,11 @@ linkage.
 
 ```bash
 # a) by issue number
-gh pr list --repo gastownhall/gascity --state open --search "<issue-number>"
+ai-hub run -- gh pr list --repo gastownhall/gascity --state open --search "<issue-number>"
 # b) by issue title keywords
-gh pr list --repo gastownhall/gascity --state open --search "<key phrases from the title>"
+ai-hub run -- gh pr list --repo gastownhall/gascity --state open --search "<key phrases from the title>"
 # c) by the issue's cross-reference timeline
-gh api repos/gastownhall/gascity/issues/<number>/timeline --paginate \
+ai-hub run -- gh api repos/gastownhall/gascity/issues/<number>/timeline --paginate \
   --jq '.[] | select(.source.issue.pull_request) | .source.issue.html_url'
 ```
 
