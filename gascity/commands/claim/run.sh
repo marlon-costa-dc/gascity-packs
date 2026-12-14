@@ -46,6 +46,10 @@ if [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
     exit 0
 fi
 
+if [ "${1:-}" = "--json" ]; then
+    shift
+fi
+
 if [ "$#" -ne 0 ]; then
     echo "gc ${GC_PACK_NAME:-gascity} claim: no arguments accepted" >&2
     exit 2
@@ -319,13 +323,14 @@ declare_explicit_work() {
 restore_explicit_run_pointer
 declare_explicit_work
 
-python3 - "$show_file" <<'PY'
+python3 - "$show_file" "$claim_assignee" <<'PY'
 import json
 import sys
 
 bead = json.load(open(sys.argv[1], encoding="utf-8"))
 if isinstance(bead, list):
     bead = bead[0] if bead else {}
+bead["assignee"] = sys.argv[2]
 metadata = bead.get("metadata") or {}
 if not isinstance(metadata, dict):
     metadata = {}

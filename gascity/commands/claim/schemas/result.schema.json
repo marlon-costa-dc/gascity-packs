@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["action"],
+  "oneOf": [
+    {
+      "properties": {
+        "action": { "const": "drain" }
+      }
+    },
+    {
+      "required": ["bead_id", "root_bead_id", "continuation_group", "bead"],
+      "properties": {
+        "action": { "const": "work" },
+        "bead_id": { "type": "string", "minLength": 1 },
+        "root_bead_id": { "type": "string" },
+        "continuation_group": { "type": "string" },
+        "bead": {
+          "type": "object",
+          "required": ["id", "status", "assignee"],
+          "properties": {
+            "id": { "type": "string", "minLength": 1 },
+            "status": { "enum": ["open", "in_progress"] },
+            "assignee": { "type": "string", "minLength": 1 }
+          }
+        }
+      }
+    }
+  ]
+}

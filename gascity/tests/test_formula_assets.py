@@ -10,6 +10,8 @@ import tempfile
 import tomllib
 import unittest
 
+import jsonschema
+
 
 FORMULAS = {
     "build-base",
@@ -946,6 +948,22 @@ class FormulaAssetTests(unittest.TestCase):
         self.assertNotRegex(close, r"&&\s*(?:\\\s*)?gc bd close")
         self.assertNotIn("MERGE REQUEST", close)
 
+    def assert_claim_json(self, command: pathlib.Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+        schema = json.loads((command.parent / "schemas/result.schema.json").read_text())
+        result = subprocess.run([str(command)], capture_output=True, env=env, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        payload = json.loads(result.stdout)
+        jsonschema.validate(payload, schema)
+        explicit = subprocess.run([str(command), "--json"], capture_output=True, env=env, text=True)
+        self.assertEqual(explicit.returncode, 0, explicit.stderr)
+        self.assertEqual(json.loads(explicit.stdout), payload)
+        invalid = subprocess.run(
+            [str(command), "--json", "extra"], capture_output=True, env=env, text=True
+        )
+        self.assertEqual(invalid.returncode, 2)
+        self.assertEqual(invalid.stdout, "")
+        return result
+
     def test_city_claim_command_verifies_and_normalizes_claim(self) -> None:
         root = pathlib.Path(__file__).resolve().parents[1]
         command = root / "commands" / "claim" / "run.sh"
@@ -962,7 +980,7 @@ class FormulaAssetTests(unittest.TestCase):
                 "if [ \"$1\" = hook ] && [ \"$2\" = --claim ] && [ \"$3\" = --drain-ack ] && [ \"$4\" = --json ]; then\n"
                 "  printf '%s\\n' '{\"action\":\"work\",\"bead_id\":\"bd-123\",\"assignee\":\"worker\",\"route\":\"gc.implementation-worker\"}'\n"
                 "elif [ \"$1\" = bd ] && [ \"$2\" = show ] && [ \"$3\" = bd-123 ] && [ \"$4\" = --json ]; then\n"
-                "  printf '%s\\n' '{\"id\":\"bd-123\",\"status\":\"in_progress\",\"assignee\":\"worker\",\"metadata\":{\"gc.routed_to\":\"gc.implementation-worker\",\"gc.root_bead_id\":\"root-1\",\"gc.continuation_group\":\"group-1\"}}'\n"
+                "  printf '%s\\n' '{\"id\":\"bd-123\",\"status\":\"in_progress\",\"metadata\":{\"gc.routed_to\":\"gc.implementation-worker\",\"gc.root_bead_id\":\"root-1\",\"gc.continuation_group\":\"group-1\"}}'\n"
                 "else\n"
                 "  exit 2\n"
                 "fi\n",
@@ -982,7 +1000,7 @@ class FormulaAssetTests(unittest.TestCase):
                 "GC_PACK_NAME": "gc",
                 "PATH": f"{bin_dir}:/usr/bin:/bin",
             }
-            result = subprocess.run([str(command)], capture_output=True, env=env, text=True)
+            result = self.assert_claim_json(command, env)
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
@@ -1031,7 +1049,7 @@ class FormulaAssetTests(unittest.TestCase):
                 "GC_PACK_NAME": "gc",
                 "PATH": f"{bin_dir}:/usr/bin:/bin",
             }
-            result = subprocess.run([str(command)], capture_output=True, env=env, text=True)
+            result = self.assert_claim_json(command, env)
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout), {"action": "drain"})
