@@ -69,10 +69,10 @@ jobs:
           python-version: "3.12.16"
 
       - name: Install Python test dependencies
-        run: python3 -m pip install PyYAML pytest
+        run: python3 -m pip install PyYAML pytest jsonschema
 
       - name: Run supported-pack contract tests
-        run: python3 -m pytest tests/test_gascity_pack_inference_gate.py gascity/tests/test_formula_assets.py -q
+        run: python3 -m pytest tests/test_gascity_pack_inference_gate.py gascity/tests -q
 
   inference:
     name: ${{ matrix.pack }} / ${{ matrix.gate }}

@@ -1,7 +1,10 @@
 Atomically claim one routed workflow bead for current live session.
 
 Usage:
-  gc <binding> claim
+  gc <binding> claim [--json]
+
+Both forms return the same JSON object. Use `gc <binding> claim --json-schema`
+to inspect the contract without claiming work.
 
 The command calls:
 
